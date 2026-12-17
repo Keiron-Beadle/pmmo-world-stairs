@@ -1,0 +1,17 @@
+{
+  "name": "Infinite Stairs",
+  "engine_version": 1,
+  "entry_map": "summit",
+  "max_players": 16,
+  "files": [
+    "hud.json",
+    "models/pad.json",
+    "models/shop.json",
+    "models/board.json",
+    "models/tower.json",
+    "scripts/shared/rules.luau",
+    "scripts/server/stairs.luau",
+    "scripts/client/climb.luau",
+    "scripts/client/lobby.luau"
+  ]
+}
