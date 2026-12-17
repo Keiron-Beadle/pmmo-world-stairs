@@ -19,6 +19,7 @@ local CURRENT = 16 -- 2 ^ BEHIND
 local NEWEST = 536870912 -- 2 ^ (WINDOW - 1)
 local COIN_ODDS = 8
 local GRACE = 0.2 -- seconds forgiven for network delay
+local SKIPS = 2 -- dropped key presses forgiven at once
 local BOARD_SIZE = 5
 
 -- The stairs change color on entering each zone.
@@ -199,7 +200,7 @@ local function newRun(profile)
     serial = serial + 1
     local run = {
         serial = serial, profile = profile, phase = "climb", step = 0, facing = 1,
-        bits = 0, coins = 0, record = top[1] and top[1].score or 0,
+        bits = 0, coins = 0, recent = {0, 0, 0, 0, 0}, record = top[1] and top[1].score or 0,
     }
     local bit = 1
     for i = 0, WINDOW - 1 do
@@ -237,6 +238,33 @@ local function climb(run)
     end
 end
 
+local function nextWay(bits)
+    return math.floor(bits / CURRENT) % 2
+end
+
+-- The host drops key presses beyond five a second and never says so. The climber
+-- has already seen those jumps, so their next key answers a later step. At that
+-- pace, a key that is wrong here but right up to SKIPS steps on counts for them all.
+local function press(run, key)
+    local recent = run.recent
+    local crowded = recent[1] and now - recent[1] <= 1.35 * HZ
+    for i = 1, 4 do recent[i] = recent[i + 1] end
+    recent[5] = now
+
+    local from, bits = run.facing, run.bits
+    for skipped = 0, crowded and SKIPS or 0 do
+        local facing = key == "C" and 1 - from or from
+        if nextWay(bits) == facing then
+            for _ = 0, skipped do climb(run) end
+            run.facing = facing
+            return
+        end
+        from, bits = nextWay(bits), math.floor(bits / 2)
+    end
+    if key == "C" then run.facing = 1 - run.facing end
+    fail(run)
+end
+
 input.bind("E", shared.REACH)
 input.bind("F")
 input.bind("C")
@@ -255,13 +283,9 @@ hook.Add("Input", "Stairs.keys", function(player, key, entity)
         runs[player.id] = nil
         save(player)
     elseif run.phase == "climb" then
-        if key == "C" then run.facing = 1 - run.facing end
-        if math.floor(run.bits / CURRENT) % 2 == run.facing then
-            climb(run)
-            if run.step == run.zone.from then outbox[player.id] = "You reached " .. run.zone.name .. "!" end
-        else
-            fail(run)
-        end
+        local zone = run.zone
+        press(run, key)
+        if run.zone ~= zone then outbox[player.id] = "You reached " .. run.zone.name .. "!" end
     end
 end)
 

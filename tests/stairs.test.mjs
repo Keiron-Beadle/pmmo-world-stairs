@@ -104,7 +104,7 @@ class Game {
   press(p, key, target, { drop = false } = {}) {
     if (target) p.client.view.set('target', toTable({ id: target, distance: 1, ...Object.fromEntries(this.entities.get(target).data) }));
     p.client.hooks.fire('Input', key, true); p.client.hooks.fire('Input', key, false);
-    if (!drop) this.later(() => { if (!this.binds[key] || target) this.hooks.fire('Input', this.api(p), key, this.binds[key] ? this.entities.get(target) : undefined); });
+    if (!drop) this.later(() => { if (this.limiter && !this.limiter(this.tick)) return; if (!this.binds[key] || target) this.hooks.fire('Input', this.api(p), key, this.binds[key] ? this.entities.get(target) : undefined); });
   }
   step(n = 1) {
     while (n--) {
@@ -188,6 +188,53 @@ test('a dropped or unseen key press heals without a reset', () => {
   g.press(p, b.key(true), undefined, { drop: true }); g.step(10);
   assert.notDeepEqual(look(), before); g.step(80);
   assert.deepEqual(look(), before); assert.equal(p.view.phase, 'climb');
+});
+
+// The guide only says "up to five presses per second", so try the likely ways to count.
+const LIMITERS = {
+  sliding: () => { let t = []; return now => { t = t.filter(x => now - x < HZ); return t.length < 5 && !!t.push(now); }; },
+  fixed: () => { let w = -1, n = 0; return now => { const k = Math.floor(now / HZ); if (k !== w) { w = k; n = 0; } return ++n <= 5; }; },
+  bucket: () => { let v = 5, last = 0; return now => { v = Math.min(5, v + (now - last) * 5 / HZ); last = now; return v >= 1 && !!v--; }; },
+};
+// Perfect play with uneven timing. Returns the share of runs that survive `steps` jumps.
+function survival(limiter, gap, steps = 60, runs = 40) {
+  let seed = 3, alive = 0; const rnd = n => (seed = seed * 48271 % 2147483647) % n;
+  for (let r = 0; r < runs; r++) {
+    const g = new Game({ lag: 4, offset: r * 31 }), p = g.mount(g.join('Ana', { level: 20 })), b = bot(p), serial = p.view.run;
+    g.limiter = limiter();
+    for (let i = 0; i < steps && p.view.phase === 'climb'; i++) { g.press(p, b.key(true)); g.step(gap - 2 + rnd(5)); }
+    g.step(20); if (p.view.phase === 'climb' && p.view.run === serial) alive++;
+  }
+  return alive / runs;
+}
+
+test('correct keys pressed slightly too fast are not punished', () => {
+  for (const [name, limiter] of Object.entries(LIMITERS)) {
+    const rates = [15, 12, 11].map(gap => survival(limiter, gap));
+    console.log(`${name}: survive 60 correct jumps at 4, 5 and 5.5 a second: ${rates.map(r => Math.round(r * 100) + '%').join(', ')}`);
+    assert.ok(rates.every(r => r >= 0.95), `${name} ${rates}`);
+  }
+});
+
+test('a warning shows only when pressing too fast', () => {
+  for (const [gap, warned] of [[15, false], [10, true]]) {
+    const g = new Game(), p = g.mount(g.join('Ana', { level: 20 })), b = bot(p); let seen = false;
+    for (let i = 0; i < 20; i++) { g.press(p, b.key(true)); g.step(gap); seen ||= p.client.frame().some(t => /^Too fast/.test(t)); }
+    assert.equal(seen, warned, `${gap} ticks apart`);
+  }
+});
+
+test('mashing one key at full speed still gets nowhere', () => {
+  const ends = [];
+  for (let r = 0; r < 60; r++) { // a masher
+    const g = new Game({ lag: 4, offset: r * 31 }), p = g.mount(g.join('Ana', { level: 20 }));
+    g.limiter = LIMITERS.sliding();
+    for (let i = 0; i < 300 && p.view.phase === 'climb'; i++) { g.press(p, 'F'); g.step(10); }
+    ends.push(p.view.step);
+  }
+  ends.sort((x, y) => x - y);
+  console.log(`masher: median ${ends[30]}, best of 60 tries ${ends[59]}`);
+  assert.ok(ends[30] <= 15 && ends[59] <= 60, ends.join());
 });
 
 test('coins, the shop and saving', () => {

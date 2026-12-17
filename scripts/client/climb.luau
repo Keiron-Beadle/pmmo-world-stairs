@@ -18,6 +18,7 @@ local coins = 0
 local clock = 0
 local slide = 1
 local sparkle = 1
+local rush = 0
 local fade = 0
 local side = 0
 local drift = 0
@@ -28,6 +29,7 @@ hook.Add("Input", "Stairs.press", function(key, pressed)
     if key ~= "F" and key ~= "C" then return end
     if step - game.step > 3 then return end
     local path = math.floor(bits / 16)
+    if quiet < 0.19 then rush = 1 end -- the host drops presses beyond five a second
     quiet = 0
     if key == "C" then facing = 1 - facing end
     if path - math.floor(path / 2) * 2 == facing then
@@ -57,6 +59,7 @@ hook.Add("Update", "Stairs.sync", function(dt)
     slide = math.min(1, slide + dt * 8)
     sparkle = math.min(1, sparkle + dt * 1.6)
     fade = math.max(0, fade - dt * 2)
+    rush = math.max(0, rush - dt * 2)
     drift = drift + (side - drift) * math.min(1, dt * 6)
 
     local reset = false
@@ -332,6 +335,8 @@ hook.Add("Draw", "Stairs.climb", function()
     if step < 6 or failed then
         draw.rect(cx - 236, h - 52, 472, 36, "14102cb0")
         draw.text(cx - 214, h - 28, "[F]  Jump ahead      [C]  Turn and jump      [X]  Get off", 16, "ffffff")
+    elseif rush > 0 then
+        draw.text(cx - 110, h - 28, "Too fast! Ease off a little", 18, "ffd92e")
     end
 
     -- A red jolt on a miss, and a soft flash when a climb begins.
