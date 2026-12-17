@@ -134,6 +134,7 @@ export function run(source, globals, { client = false } = {}) {
       const op = tokens[at].kind === 'op' ? tokens[at].text : '', level = LEVEL[op];
       if (!level || level <= min) return left;
       at++;
+      if (client && op === '%') throw Error('% in client script'); // the game rejects it
       const right = expression(op === '..' ? level - 1 : level);
       left = op === 'and' ? `((v)=>$.truthy(v)?${right}:v)(${left})`
         : op === 'or' ? `((v)=>$.truthy(v)?v:${right})(${left})`

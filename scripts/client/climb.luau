@@ -1,6 +1,7 @@
 -- The side-on view. Key presses move this local copy at once and the server
 -- confirms them a moment later. If the two disagree, the server wins.
--- Client scripts have no loops, so the stairs are drawn one by one.
+-- Client scripts have no loops, so the stairs are drawn one by one. They have no
+-- remainder operator either, so n - floor(n / 2) * 2 reads the lowest bit.
 local run = 0
 local step = 0
 local facing = 1
@@ -24,7 +25,7 @@ hook.Add("Input", "Stairs.press", function(key, pressed)
     if ahead >= 5 then bits = math.floor(bits / 2) end
     quiet = 0
     if key == "C" then facing = 1 - facing end
-    if bits % 2 == facing then
+    if bits - math.floor(bits / 2) * 2 == facing then
         step = step + 1
         slide = 0
         left = game.limit
@@ -85,7 +86,10 @@ hook.Add("Draw", "Stairs.climb", function()
         drop = math.max(0, failTime - shared.HANG)
         local fall = math.min(shared.FALL_MAX, shared.FALL_BASE + shared.FALL_PER_STEP * step)
         shown = math.ceil(step * math.max(0, 1 - drop / fall))
-        if drop == 0 then cx = cx + (math.floor(failTime * 24) % 2 * 2 - 1) * 5 end
+        if drop == 0 then
+            local beat = math.floor(failTime * 24)
+            cx = cx + ((beat - math.floor(beat / 2) * 2) * 2 - 1) * 5
+        end
     end
 
     draw.rect(0, 0, w, h, "202b52")
@@ -107,10 +111,14 @@ hook.Add("Draw", "Stairs.climb", function()
     if ahead >= 6 then bits = math.floor(bits / 2) coins = math.floor(coins / 2) end
 
     -- Slide the stairs under the climber after each jump.
-    local s1 = math.floor(bits / 8) % 2 * 2 - 1
-    local s2 = math.floor(bits / 4) % 2 * 2 - 1
-    local s3 = math.floor(bits / 2) % 2 * 2 - 1
-    local s4 = bits % 2 * 2 - 1
+    local q = math.floor(bits / 16)
+    local b1 = math.floor(bits / 8)
+    local b2 = math.floor(bits / 4)
+    local b3 = math.floor(bits / 2)
+    local s1 = (b1 - q * 2) * 2 - 1
+    local s2 = (b2 - b1 * 2) * 2 - 1
+    local s3 = (b3 - b2 * 2) * 2 - 1
+    local s4 = (bits - b3 * 2) * 2 - 1
     local behind = 1 - slide
     local ox = cx + behind * s1 * 74
     local oy = cy - behind * 46 - drop * drop * 900
@@ -122,55 +130,54 @@ hook.Add("Draw", "Stairs.climb", function()
     if step >= 3 then draw.rect(ox - (s1 + s2 + s3) * 74 - 34, oy + 138, 68, 8, glow) end
     if step >= 4 then draw.rect(ox - (s1 + s2 + s3 + s4) * 74 - 34, oy + 184, 68, 8, glow) end
 
-    local q = math.floor(bits / 16)
     local k = math.floor(coins / 32)
     local n = step + 1
-    local x = ox + (q % 2 * 2 - 1) * 74
+    local x = ox + ((q - math.floor(q / 2) * 2) * 2 - 1) * 74
     local y = oy - 46
     draw.rect(x - 34, y, 68, 8, glow)
-    if k % 2 == 1 then draw.circle(x, y - 18, 11, n % shared.GEM_EVERY == 0 and "e04fff" or "ffe14a") end
+    if k > math.floor(k / 2) * 2 then draw.circle(x, y - 18, 11, n == math.floor(n / shared.GEM_EVERY) * shared.GEM_EVERY and "e04fff" or "ffe14a") end
     q = math.floor(q / 2)
     k = math.floor(k / 2)
     n = n + 1
-    x = x + (q % 2 * 2 - 1) * 74
+    x = x + ((q - math.floor(q / 2) * 2) * 2 - 1) * 74
     y = y - 46
     draw.rect(x - 34, y, 68, 8, glow)
-    if k % 2 == 1 then draw.circle(x, y - 18, 11, n % shared.GEM_EVERY == 0 and "e04fff" or "ffe14a") end
+    if k > math.floor(k / 2) * 2 then draw.circle(x, y - 18, 11, n == math.floor(n / shared.GEM_EVERY) * shared.GEM_EVERY and "e04fff" or "ffe14a") end
     q = math.floor(q / 2)
     k = math.floor(k / 2)
     n = n + 1
-    x = x + (q % 2 * 2 - 1) * 74
+    x = x + ((q - math.floor(q / 2) * 2) * 2 - 1) * 74
     y = y - 46
     draw.rect(x - 34, y, 68, 8, glow)
-    if k % 2 == 1 then draw.circle(x, y - 18, 11, n % shared.GEM_EVERY == 0 and "e04fff" or "ffe14a") end
+    if k > math.floor(k / 2) * 2 then draw.circle(x, y - 18, 11, n == math.floor(n / shared.GEM_EVERY) * shared.GEM_EVERY and "e04fff" or "ffe14a") end
     q = math.floor(q / 2)
     k = math.floor(k / 2)
     n = n + 1
-    x = x + (q % 2 * 2 - 1) * 74
+    x = x + ((q - math.floor(q / 2) * 2) * 2 - 1) * 74
     y = y - 46
     draw.rect(x - 34, y, 68, 8, glow)
-    if k % 2 == 1 then draw.circle(x, y - 18, 11, n % shared.GEM_EVERY == 0 and "e04fff" or "ffe14a") end
+    if k > math.floor(k / 2) * 2 then draw.circle(x, y - 18, 11, n == math.floor(n / shared.GEM_EVERY) * shared.GEM_EVERY and "e04fff" or "ffe14a") end
     q = math.floor(q / 2)
     k = math.floor(k / 2)
     n = n + 1
-    x = x + (q % 2 * 2 - 1) * 74
+    x = x + ((q - math.floor(q / 2) * 2) * 2 - 1) * 74
     y = y - 46
     draw.rect(x - 34, y, 68, 8, glow)
-    if k % 2 == 1 then draw.circle(x, y - 18, 11, n % shared.GEM_EVERY == 0 and "e04fff" or "ffe14a") end
+    if k > math.floor(k / 2) * 2 then draw.circle(x, y - 18, 11, n == math.floor(n / shared.GEM_EVERY) * shared.GEM_EVERY and "e04fff" or "ffe14a") end
     q = math.floor(q / 2)
     k = math.floor(k / 2)
     n = n + 1
-    x = x + (q % 2 * 2 - 1) * 74
+    x = x + ((q - math.floor(q / 2) * 2) * 2 - 1) * 74
     y = y - 46
     draw.rect(x - 34, y, 68, 8, glow)
-    if k % 2 == 1 then draw.circle(x, y - 18, 11, n % shared.GEM_EVERY == 0 and "e04fff" or "ffe14a") end
+    if k > math.floor(k / 2) * 2 then draw.circle(x, y - 18, 11, n == math.floor(n / shared.GEM_EVERY) * shared.GEM_EVERY and "e04fff" or "ffe14a") end
     q = math.floor(q / 2)
     k = math.floor(k / 2)
     n = n + 1
-    x = x + (q % 2 * 2 - 1) * 74
+    x = x + ((q - math.floor(q / 2) * 2) * 2 - 1) * 74
     y = y - 46
     draw.rect(x - 34, y, 68, 8, glow)
-    if k % 2 == 1 then draw.circle(x, y - 18, 11, n % shared.GEM_EVERY == 0 and "e04fff" or "ffe14a") end
+    if k > math.floor(k / 2) * 2 then draw.circle(x, y - 18, 11, n == math.floor(n / shared.GEM_EVERY) * shared.GEM_EVERY and "e04fff" or "ffe14a") end
 
     -- The climber, hopping while the stairs slide. A failed jump hangs over the gap.
     local way = facing * 2 - 1
