@@ -5,10 +5,9 @@ local gold = "ffe14a"
 hook.Add("Draw", "Stairs.stats", function()
     local game = view.data
     if not game.phase then return end
-    draw.rect(16, 86, 250, 84, ink)
-    draw.text(28, 108, "Coins  " .. game.money, 17, gold)
-    draw.text(28, 132, "Your best  " .. game.best, 15, white)
-    draw.text(28, 156, "Record  " .. game.record .. "  " .. game.holder, 13, "7be36b")
+    draw.rect(16, 86, 270, 60, ink)
+    draw.text(28, 109, game.wallet, 16, gold)
+    draw.text(28, 133, game.record, 14, "7be36b")
 end)
 
 hook.Add("Draw", "Stairs.prompt", function()
@@ -35,17 +34,12 @@ hook.Add("DrawMenu", "Stairs.shop", function(menu)
     local game = view.data
     local x = view.width / 2 - 170
     local y = view.height / 2 - 120
-    local level = game.level or 1
-    local money = game.money or 0
-    local cost = shared.COST_BASE + shared.COST_PER_LEVEL * (level - 1)
-    local label = "Upgrade for " .. cost .. " coins"
-    if level >= shared.MAX_LEVEL then label = "Fully upgraded" end
     draw.rect(0, 0, view.width, view.height, "07150fca")
     draw.rect(x, y, 340, 240, ink)
-    draw.text(x + 24, y + 42, "Stamina level " .. level, 24, white)
+    draw.text(x + 24, y + 42, game.stamina or "", 24, white)
     draw.text(x + 24, y + 70, "More time on every step.", 15, "a9b2bd")
-    draw.text(x + 24, y + 98, "You have " .. money .. " coins", 16, gold)
-    draw.button("stamina", x + 24, y + 120, 292, 44, label, "92e5ad", "16281f", level < shared.MAX_LEVEL and money >= cost)
+    draw.text(x + 24, y + 98, game.wallet or "", 16, gold)
+    draw.button("stamina", x + 24, y + 120, 292, 44, game.offer or "", "92e5ad", "16281f", game.affordable == true)
     draw.button("close", x + 24, y + 176, 292, 40, "Close", "304b3a", "fff3d7", true)
 end)
 

@@ -31,6 +31,7 @@ const $ = {
   len(v) { if (v instanceof Table) return v.length; if (type(v) === 'string') return Buffer.byteLength(v); throw Error(`attempt to get length of ${type(v)}`); },
   neg(v) { same('negate', v, 0, ['number']); return -v; },
   concat(a, b) { for (const v of [a, b]) if (!['string', 'number'].includes(type(v))) throw Error(`attempt to concatenate ${type(v)}`); return `${a}${b}`; },
+  text(a, b) { same('join (the game prints 6 as 6.0)', a, b, ['string']); return a + b; },
   math(op, a, b) {
     same('do arithmetic on', a, b, ['number']);
     return op === '+' ? a + b : op === '-' ? a - b : op === '*' ? a * b : op === '/' ? a / b : a - Math.floor(a / b) * b;
@@ -139,7 +140,7 @@ export function run(source, globals, { client = false } = {}) {
       left = op === 'and' ? `((v)=>$.truthy(v)?${right}:v)(${left})`
         : op === 'or' ? `((v)=>$.truthy(v)?v:${right})(${left})`
         : op === '==' ? `(${left}===${right})` : op === '~=' ? `(${left}!==${right})`
-        : op === '..' ? `$.concat(${left},${right})`
+        : op === '..' ? `$.${client ? 'text' : 'concat'}(${left},${right})`
         : `$.${level === 3 ? 'compare' : 'math'}("${op}",${left},${right})`;
     }
   }

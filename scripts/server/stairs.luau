@@ -1,6 +1,9 @@
 -- The server owns every run. Clients predict their own key presses for feel, but
 -- only steps counted here reach records, coins or saves.
 --
+-- The climber stays on a pad while the stairs move past. Each pad has invisible
+-- Rail entities, and only the climber's own client draws steps on them.
+--
 -- A run keeps a sliding window of the stairs as two bit fields, lowest bit first.
 -- Bit BEHIND is the current step. In `bits` a 1 means the next step is to the
 -- right. In `coins` a 1 means that step holds a pickup. 30 bits fit a view number.
@@ -11,6 +14,12 @@ local NEWEST = 536870912 -- 2 ^ (WINDOW - 1)
 local COIN_ODDS = 10
 local GRACE = 0.2 -- seconds forgiven for network delay
 local BOARD_SIZE = 5
+local RAILS = 3
+local PAD_Z = -5
+
+local function padX(pad)
+    return pad * 4 - 10
+end
 
 local now = 0
 local runs = {}     -- player ID -> run
@@ -37,13 +46,19 @@ end
 hook.Add("Start", "Stairs.setup", function()
     seed = math.floor(ecs.now()) % 2147483646 + 1
     for i = 1, 4 do
-        place("pad" .. i, "pad", i * 4 - 10, -5, 0, 1.8, 1.3):set("Pad", {number = i})
+        place("pad" .. i, "pad", padX(i), PAD_Z, 0, 1.8, 1.3):set("Pad", {number = i})
+        for strip = 0, RAILS - 1 do
+            local id = "rail" .. i .. "_" .. strip
+            local rail = ecs.find(id) or ecs.spawn(id)
+            rail:set("Position", {x = padX(i), z = PAD_Z - 0.5})
+            rail:set("Rail", {pad = i, strip = strip})
+        end
     end
     place("shop", "shop", 12, 2, 0, 2.4, 2.4):set("Shop", {open = true})
     local saved = place("board", "board", -12, 2, 0, 4.4, 2.4):get("Board")
     if not saved then return end
     for i = 1, BOARD_SIZE do
-        local name, score = saved["name" .. i], saved["score" .. i]
+        local name, score = saved["name" .. i], tonumber(saved["score" .. i] or "")
         if name and score then top[#top + 1] = {name = name, score = score} end
     end
 end)
@@ -72,7 +87,7 @@ local function submit(name, score)
     end
     local fields = {}
     for i, entry in ipairs(top) do
-        fields["name" .. i], fields["score" .. i] = entry.name, entry.score
+        fields["name" .. i], fields["score" .. i] = entry.name, "" .. entry.score
     end
     local board = ecs.find("board")
     if board then board:set("Board", fields) end
@@ -116,10 +131,18 @@ local function limit(run)
     return full / (1 + run.step / shared.STAMINA_RAMP)
 end
 
-local function newRun(profile)
+local function upgradeCost(profile)
+    return shared.COST_BASE + shared.COST_PER_LEVEL * (profile.level - 1)
+end
+
+local function canUpgrade(profile)
+    return profile.level < shared.MAX_LEVEL and profile.money >= upgradeCost(profile)
+end
+
+local function newRun(profile, pad)
     serial = serial + 1
     local run = {
-        serial = serial, profile = profile, phase = "climb", step = 0, facing = 1,
+        serial = serial, profile = profile, pad = pad, phase = "climb", step = 0, facing = 1,
         bits = 0, coins = 0, record = top[1] and top[1].score or 0,
     }
     local bit = 1
@@ -163,7 +186,11 @@ input.bind("X")
 hook.Add("Input", "Stairs.keys", function(player, key, entity)
     local run = runs[player.id]
     if key == "E" then
-        if not run and entity and entity:has("Pad") then runs[player.id] = newRun(load(player)) end
+        if not run and entity and entity:has("Pad") then
+            run = newRun(load(player), entity:get("Pad").number)
+            run.turn = true
+            runs[player.id] = run
+        end
         return
     end
     if not run then return end
@@ -179,12 +206,41 @@ end)
 hook.Add("MenuAction", "Stairs.shop", function(player, action)
     if action ~= "stamina" or runs[player.id] then return end
     local profile = load(player)
-    local cost = shared.COST_BASE + shared.COST_PER_LEVEL * (profile.level - 1)
-    if profile.level >= shared.MAX_LEVEL or profile.money < cost then return end
-    profile.money = profile.money - cost
+    if not canUpgrade(profile) then return end
+    profile.money = profile.money - upgradeCost(profile)
     profile.level = profile.level + 1
     save(player)
 end)
+
+-- Clients print every number with a decimal point, so anything shown as text is
+-- sent as text.
+local function viewOf(profile, run)
+    local leader = top[1]
+    local data = {
+        phase = run and run.phase or "idle",
+        wallet = "Coins  " .. profile.money .. "      Your best  " .. profile.best,
+        record = leader and "Record  " .. leader.score .. "  " .. leader.name or "No record yet",
+        stamina = "Stamina level " .. profile.level,
+    }
+    if run then
+        data.run, data.pad, data.count = run.serial, run.pad, "" .. run.step
+        data.step, data.facing, data.limit = run.step, run.facing, limit(run)
+        data.bits, data.coins = run.bits, run.coins
+    else
+        local full = profile.level >= shared.MAX_LEVEL
+        data.offer = full and "Fully upgraded" or "Upgrade for " .. upgradeCost(profile) .. " coins"
+        data.affordable = canUpgrade(profile)
+    end
+    return data
+end
+
+-- Keep a climber on their pad, facing the stairs when they start.
+local function seat(player, run)
+    local dx, dz = player.x - padX(run.pad), player.z - PAD_Z
+    if run.turn then player.yaw = 0 end
+    if run.turn or dx * dx + dz * dz > 0.36 then player.reset = "pad" .. run.pad end
+    run.turn = false
+end
 
 hook.Add("Step", "Stairs.runs", function(tick, players)
     now = tick
@@ -197,7 +253,7 @@ hook.Add("Step", "Stairs.runs", function(tick, players)
 
         if run and run.phase == "climb" and run.deadline and now >= run.deadline then fail(run) end
         if run and run.phase == "fall" and now >= run.endsAt then
-            run = newRun(profile)
+            run = newRun(profile, run.pad)
             runs[id] = run
         end
 
@@ -205,16 +261,8 @@ hook.Add("Step", "Stairs.runs", function(tick, players)
         player.suffix = run and "   " .. run.step .. " steps" or ""
         player.notice = outbox[id]
         outbox[id] = nil
-        player.view = {
-            phase = run and run.phase or "idle",
-            money = profile and profile.money or 0,
-            level = profile and profile.level or 1,
-            best = profile and profile.best or 0,
-            record = top[1] and top[1].score or 0,
-            holder = top[1] and top[1].name or "",
-            run = run and run.serial, step = run and run.step, facing = run and run.facing,
-            bits = run and run.bits, coins = run and run.coins, limit = run and limit(run),
-        }
+        if run then seat(player, run) end
+        if profile then player.view = viewOf(profile, run) end
         if run and (run.step > 0 or run.phase == "fall") then climbing = true end
     end
     for id in pairs(profiles) do
