@@ -4,7 +4,7 @@ local gold = "ffe14a"
 
 hook.Add("Draw", "Stairs.stats", function()
     local game = view.data
-    if not game.phase then return end
+    if not game.wallet or game.run then return end
     draw.rect(16, 86, 270, 60, ink)
     draw.text(28, 109, game.wallet, 16, gold)
     draw.text(28, 133, game.record, 14, "7be36b")
@@ -51,15 +51,15 @@ end)
 
 hook.Add("DrawWorld", "Stairs.signs", function(entity)
     if entity.distance > 18 then return end
-    if entity.Board then
-        local board = entity.Board
+    if entity.Lines then
+        local lines = entity.Lines
         draw.billboard(2, 4.4)
         draw.rect(0, 0, 320, 96, ink)
-        draw.text(10, 17, "1   " .. board.name1 .. "   " .. board.score1, 14, gold)
-        if board.name2 then draw.text(10, 35, "2   " .. board.name2 .. "   " .. board.score2, 14, white) end
-        if board.name3 then draw.text(10, 53, "3   " .. board.name3 .. "   " .. board.score3, 14, white) end
-        if board.name4 then draw.text(10, 71, "4   " .. board.name4 .. "   " .. board.score4, 14, white) end
-        if board.name5 then draw.text(10, 89, "5   " .. board.name5 .. "   " .. board.score5, 14, white) end
+        draw.text(10, 17, lines.line1 or "", 14, gold)
+        draw.text(10, 35, lines.line2 or "", 14, white)
+        draw.text(10, 53, lines.line3 or "", 14, white)
+        draw.text(10, 71, lines.line4 or "", 14, white)
+        draw.text(10, 89, lines.line5 or "", 14, white)
     elseif entity.Shop then
         draw.billboard(3, 2)
         draw.rect(8, 8, 304, 80, ink)

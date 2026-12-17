@@ -1,24 +1,62 @@
 -- The server owns every run. Clients predict their own key presses for feel, but
 -- only steps counted here reach records, coins or saves.
 --
--- The climber stays on a pad while the stairs move past. Each pad has invisible
--- Rail entities, and only the climber's own client draws steps on them.
---
 -- A run keeps a sliding window of the stairs as two bit fields, lowest bit first.
 -- Bit BEHIND is the current step. In `bits` a 1 means the next step is to the
 -- right. In `coins` a 1 means that step holds a pickup. 30 bits fit a view number.
+local rules = {
+    -- Seconds allowed on one step: (stamina_base + stamina_per_level * (level - 1)) / (1 + step / stamina_ramp)
+    stamina_base = 2, stamina_per_level = 0.3, stamina_ramp = 100, max_level = 20,
+    -- Upgrading from a level costs cost_base + cost_per_level * (level - 1)
+    cost_base = 10, cost_per_level = 5,
+    -- Pickups on every fifth step are purple gems. The client draws them that way too.
+    coin_value = 1, gem_value = 5, gem_every = 5,
+}
+
 local BEHIND = 4
 local WINDOW = 30
 local CURRENT = 16 -- 2 ^ BEHIND
 local NEWEST = 536870912 -- 2 ^ (WINDOW - 1)
-local COIN_ODDS = 10
+local COIN_ODDS = 8
 local GRACE = 0.2 -- seconds forgiven for network delay
 local BOARD_SIZE = 5
-local RAILS = 3
-local PAD_Z = -5
 
-local function padX(pad)
-    return pad * 4 - 10
+-- The stairs change color on entering each zone.
+local zones = {
+    {from = 0, trim = "a6e86a", name = "The Meadow"},
+    {from = 100, trim = "ffd27a", name = "Above the Meadow"},
+    {from = 250, trim = "ffb3c8", name = "Sunset Reach"},
+    {from = 400, trim = "a9bcff", name = "The Night Stair"},
+    {from = 600, trim = "8dffdc", name = "Aurora Heights"},
+    {from = 800, trim = "f59dff", name = "Edge of Space"},
+    {from = 1000, trim = "ffe9a0", name = "The Golden Beyond"},
+}
+
+-- Sky colors by height: top, middle and horizon as red, green, blue.
+local skies = {
+    {0, 63, 140, 214, 150, 208, 240, 255, 232, 190},
+    {120, 70, 110, 200, 240, 180, 150, 255, 214, 140},
+    {260, 58, 44, 120, 206, 84, 122, 255, 150, 84},
+    {400, 12, 16, 54, 40, 42, 112, 112, 80, 164},
+    {600, 6, 12, 36, 14, 78, 98, 70, 214, 164},
+    {800, 5, 3, 16, 36, 14, 72, 150, 50, 150},
+    {1000, 24, 4, 30, 112, 24, 70, 255, 184, 70},
+}
+local digits = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"}
+
+local function skyColor(height, channel)
+    local low, high = skies[1], skies[#skies]
+    for i = 1, #skies - 1 do
+        if height >= skies[i][1] and height < skies[i + 1][1] then low, high = skies[i], skies[i + 1] end
+    end
+    if height >= high[1] then low = high end
+    local share = low == high and 0 or (height - low[1]) / (high[1] - low[1])
+    local text = ""
+    for i = channel, channel + 2 do
+        local value = math.floor(low[i] + (high[i] - low[i]) * share)
+        text = text .. digits[math.floor(value / 16) + 1] .. digits[value % 16 + 1]
+    end
+    return text
 end
 
 local now = 0
@@ -43,17 +81,26 @@ local function place(id, tag, x, z, yaw, width, height)
     return entity
 end
 
+local function publish()
+    local fields, lines = {}, {}
+    for i, entry in ipairs(top) do
+        fields["name" .. i], fields["score" .. i] = entry.name, entry.score
+        lines["line" .. i] = i .. "   " .. entry.name .. "   " .. entry.score
+    end
+    local board = ecs.find("board")
+    if board then
+        board:set("Board", fields)
+        board:set("Lines", lines)
+    end
+end
+
 hook.Add("Start", "Stairs.setup", function()
     seed = math.floor(ecs.now()) % 2147483646 + 1
     for i = 1, 4 do
-        place("pad" .. i, "pad", padX(i), PAD_Z, 0, 1.8, 1.3):set("Pad", {number = i})
-        for strip = 0, RAILS - 1 do
-            local id = "rail" .. i .. "_" .. strip
-            local rail = ecs.find(id) or ecs.spawn(id)
-            rail:set("Position", {x = padX(i), z = PAD_Z - 0.5})
-            rail:set("Rail", {pad = i, strip = strip})
-        end
+        place("pad" .. i, "pad", i * 4 - 10, -5, 0, 1.8, 1.3):set("Pad", {number = i})
     end
+    -- An earlier version left these behind in world storage.
+    for _, rail in ipairs(ecs.query({"Rail"})) do rail:despawn() end
     place("shop", "shop", 12, 2, 0, 2.4, 2.4):set("Shop", {open = true})
     local saved = place("board", "board", -12, 2, 0, 4.4, 2.4):get("Board")
     if not saved then return end
@@ -61,6 +108,7 @@ hook.Add("Start", "Stairs.setup", function()
         local name, score = saved["name" .. i], tonumber(saved["score" .. i] or "")
         if name and score then top[#top + 1] = {name = name, score = score} end
     end
+    publish()
 end)
 
 local function nameOf(player)
@@ -85,12 +133,7 @@ local function submit(name, score)
     for i = #top, 2, -1 do
         if top[i].score > top[i - 1].score then top[i], top[i - 1] = top[i - 1], top[i] end
     end
-    local fields = {}
-    for i, entry in ipairs(top) do
-        fields["name" .. i], fields["score" .. i] = entry.name, "" .. entry.score
-    end
-    local board = ecs.find("board")
-    if board then board:set("Board", fields) end
+    publish()
 end
 
 -- Progress loads and saves only inside player callbacks, where these methods exist.
@@ -127,36 +170,50 @@ end)
 hook.Add("Tick", "Stairs.save", save)
 
 local function limit(run)
-    local full = shared.STAMINA_BASE + shared.STAMINA_PER_LEVEL * (run.profile.level - 1)
-    return full / (1 + run.step / shared.STAMINA_RAMP)
+    local full = rules.stamina_base + rules.stamina_per_level * (run.profile.level - 1)
+    return full / (1 + run.step / rules.stamina_ramp)
 end
 
 local function upgradeCost(profile)
-    return shared.COST_BASE + shared.COST_PER_LEVEL * (profile.level - 1)
+    return rules.cost_base + rules.cost_per_level * (profile.level - 1)
 end
 
 local function canUpgrade(profile)
-    return profile.level < shared.MAX_LEVEL and profile.money >= upgradeCost(profile)
+    return profile.level < rules.max_level and profile.money >= upgradeCost(profile)
 end
 
-local function newRun(profile, pad)
+-- A pickup needs two empty steps before it, which also caps how many are drawn.
+local function pickup(coins, newest)
+    local recent = math.floor(coins / (newest / 4))
+    return recent == 0 and random(COIN_ODDS) == 1
+end
+
+local function paint(run)
+    run.sky1, run.sky2, run.sky3 = skyColor(run.step, 2), skyColor(run.step, 5), skyColor(run.step, 8)
+    for _, zone in ipairs(zones) do
+        if run.step >= zone.from then run.zone = zone end
+    end
+end
+
+local function newRun(profile)
     serial = serial + 1
     local run = {
-        serial = serial, profile = profile, pad = pad, phase = "climb", step = 0, facing = 1,
+        serial = serial, profile = profile, phase = "climb", step = 0, facing = 1,
         bits = 0, coins = 0, record = top[1] and top[1].score or 0,
     }
     local bit = 1
     for i = 0, WINDOW - 1 do
         if random(2) == 1 then run.bits = run.bits + bit end
-        if i > BEHIND + 4 and random(COIN_ODDS) == 1 then run.coins = run.coins + bit end
+        if i > BEHIND + 4 and pickup(run.coins, bit) then run.coins = run.coins + bit end
         bit = bit * 2
     end
+    paint(run)
     return run
 end
 
 local function fail(run)
     local fall = math.min(shared.FALL_MAX, shared.FALL_BASE + shared.FALL_PER_STEP * run.step)
-    run.phase = "fall"
+    run.phase, run.fall = "fall", fall
     run.endsAt = now + math.ceil((shared.HANG + fall) * HZ)
     if run.step > run.record then
         for id in pairs(profiles) do
@@ -168,13 +225,15 @@ end
 local function climb(run)
     run.step = run.step + 1
     run.bits = math.floor(run.bits / 2) + (random(2) - 1) * NEWEST
-    run.coins = math.floor(run.coins / 2) + (random(COIN_ODDS) == 1 and NEWEST or 0)
+    run.coins = math.floor(run.coins / 2)
+    if pickup(run.coins, NEWEST) then run.coins = run.coins + NEWEST end
+    paint(run)
     run.deadline = now + math.ceil((limit(run) + GRACE) * HZ)
     local profile = run.profile
     profile.best = math.max(profile.best, run.step)
     if math.floor(run.coins / CURRENT) % 2 == 1 then
-        local gem = run.step % shared.GEM_EVERY == 0
-        profile.money = math.min(1000000000, profile.money + (gem and shared.GEM_VALUE or shared.COIN_VALUE))
+        local gem = run.step % rules.gem_every == 0
+        profile.money = math.min(1000000000, profile.money + (gem and rules.gem_value or rules.coin_value))
     end
 end
 
@@ -187,9 +246,7 @@ hook.Add("Input", "Stairs.keys", function(player, key, entity)
     local run = runs[player.id]
     if key == "E" then
         if not run and entity and entity:has("Pad") then
-            run = newRun(load(player), entity:get("Pad").number)
-            run.turn = true
-            runs[player.id] = run
+            runs[player.id] = newRun(load(player))
         end
         return
     end
@@ -199,7 +256,12 @@ hook.Add("Input", "Stairs.keys", function(player, key, entity)
         save(player)
     elseif run.phase == "climb" then
         if key == "C" then run.facing = 1 - run.facing end
-        if math.floor(run.bits / CURRENT) % 2 == run.facing then climb(run) else fail(run) end
+        if math.floor(run.bits / CURRENT) % 2 == run.facing then
+            climb(run)
+            if run.step == run.zone.from then outbox[player.id] = "You reached " .. run.zone.name .. "!" end
+        else
+            fail(run)
+        end
     end
 end)
 
@@ -216,30 +278,29 @@ end)
 -- sent as text.
 local function viewOf(profile, run)
     local leader = top[1]
-    local data = {
-        phase = run and run.phase or "idle",
-        wallet = "Coins  " .. profile.money .. "      Your best  " .. profile.best,
-        record = leader and "Record  " .. leader.score .. "  " .. leader.name or "No record yet",
-        stamina = "Stamina level " .. profile.level,
-    }
-    if run then
-        data.run, data.pad, data.count = run.serial, run.pad, "" .. run.step
-        data.step, data.facing, data.limit = run.step, run.facing, limit(run)
-        data.bits, data.coins = run.bits, run.coins
-    else
-        local full = profile.level >= shared.MAX_LEVEL
-        data.offer = full and "Fully upgraded" or "Upgrade for " .. upgradeCost(profile) .. " coins"
-        data.affordable = canUpgrade(profile)
+    local wallet = "Coins  " .. profile.money .. "      Your best  " .. profile.best
+    local record = leader and "Record  " .. leader.score .. "  " .. leader.name or "No record yet"
+    local stamina = "Stamina level " .. profile.level
+    if not run then
+        local full = profile.level >= rules.max_level
+        return {
+            wallet = wallet, record = record, stamina = stamina,
+            offer = full and "Fully upgraded" or "Upgrade for " .. upgradeCost(profile) .. " coins",
+            affordable = canUpgrade(profile),
+        }
     end
-    return data
-end
-
--- Keep a climber on their pad, facing the stairs when they start.
-local function seat(player, run)
-    local dx, dz = player.x - padX(run.pad), player.z - PAD_Z
-    if run.turn then player.yaw = 0 end
-    if run.turn or dx * dx + dz * dz > 0.36 then player.reset = "pad" .. run.pad end
-    run.turn = false
+    local count = run.step
+    if run.phase == "fall" then
+        local share = math.min(1, (run.endsAt - now) / HZ / run.fall)
+        count = math.ceil(run.step * share)
+    end
+    return {
+        run = run.serial, step = run.step, facing = run.facing, trim = run.zone.trim,
+        limit = run.phase == "fall" and 0 or limit(run),
+        bits = run.bits, coins = run.coins, count = "" .. count,
+        stats = stamina .. "      " .. wallet .. "      " .. record,
+        sky1 = run.sky1, sky2 = run.sky2, sky3 = run.sky3,
+    }
 end
 
 hook.Add("Step", "Stairs.runs", function(tick, players)
@@ -253,7 +314,7 @@ hook.Add("Step", "Stairs.runs", function(tick, players)
 
         if run and run.phase == "climb" and run.deadline and now >= run.deadline then fail(run) end
         if run and run.phase == "fall" and now >= run.endsAt then
-            run = newRun(profile, run.pad)
+            run = newRun(profile)
             runs[id] = run
         end
 
@@ -261,7 +322,6 @@ hook.Add("Step", "Stairs.runs", function(tick, players)
         player.suffix = run and "   " .. run.step .. " steps" or ""
         player.notice = outbox[id]
         outbox[id] = nil
-        if run then seat(player, run) end
         if profile then player.view = viewOf(profile, run) end
         if run and (run.step > 0 or run.phase == "fall") then climbing = true end
     end
