@@ -1,19 +1,13 @@
 {
   "field_limit": 20,
-  "generator": "meadow",
-  "meadow_seed": 1000,
-  "grass_density": 40,
-  "scatter_count": 0,
-  "landscape": {
-    "grass": ["4f7a52", "7fa05a", "a9b765"],
-    "trees": ["8a4b2e", "b8692f", "5f7446"],
-    "hills": ["5b5470", "7a6480", "a77c74"]
-  },
+  "ground_color": "5f8a55",
+  "environment": {"variation": "7fa05a", "margin": 120, "clouds": 0.5},
   "sky_color": "35406e",
   "horizon_color": "f2a36f",
   "player_spawns": [
     [-6, 8], [-2, 8], [2, 8], [6, 8], [-6, 10], [-2, 10], [2, 10], [6, 10],
     [-6, 12], [-2, 12], [2, 12], [6, 12], [-6, 14], [-2, 14], [2, 14], [6, 14]
   ],
-  "decorations": [{"visual": "tower", "x": 0, "z": -13}]
+  "locations": {"pad1": [-6, -5], "pad2": [-2, -5], "pad3": [2, -5], "pad4": [6, -5]},
+  "decorations": [{"visual": "tower", "x": 0, "z": -17}]
 }

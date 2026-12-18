@@ -33,33 +33,6 @@ local zones = {
     {from = 1000, trim = "ffe9a0", name = "The Golden Beyond"},
 }
 
--- Sky colors by height: top, middle and horizon as red, green, blue.
-local skies = {
-    {0, 63, 140, 214, 150, 208, 240, 255, 232, 190},
-    {120, 70, 110, 200, 240, 180, 150, 255, 214, 140},
-    {260, 58, 44, 120, 206, 84, 122, 255, 150, 84},
-    {400, 12, 16, 54, 40, 42, 112, 112, 80, 164},
-    {600, 6, 12, 36, 14, 78, 98, 70, 214, 164},
-    {800, 5, 3, 16, 36, 14, 72, 150, 50, 150},
-    {1000, 24, 4, 30, 112, 24, 70, 255, 184, 70},
-}
-local digits = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"}
-
-local function skyColor(height, channel)
-    local low, high = skies[1], skies[#skies]
-    for i = 1, #skies - 1 do
-        if height >= skies[i][1] and height < skies[i + 1][1] then low, high = skies[i], skies[i + 1] end
-    end
-    if height >= high[1] then low = high end
-    local share = low == high and 0 or (height - low[1]) / (high[1] - low[1])
-    local text = ""
-    for i = channel, channel + 2 do
-        local value = math.floor(low[i] + (high[i] - low[i]) * share)
-        text = text .. digits[math.floor(value / 16) + 1] .. digits[value % 16 + 1]
-    end
-    return text
-end
-
 local now = 0
 local runs = {}     -- player ID -> run
 local profiles = {} -- player ID -> money, level, best and what was last saved
@@ -98,7 +71,13 @@ end
 hook.Add("Start", "Stairs.setup", function()
     seed = math.floor(ecs.now()) % 2147483646 + 1
     for i = 1, 4 do
-        place("pad" .. i, "pad", i * 4 - 10, -5, 0, 1.8, 1.3):set("Pad", {number = i})
+        local pad = place("pad" .. i, "pad", i * 4 - 10, -5, 0, 1.8, 1.3)
+        pad:set("Pad", {number = i})
+        -- Each client draws its own stairs on two panels above its pad.
+        pad:set("Stage", {pad = i, row = 0})
+        local high = ecs.find("high" .. i) or ecs.spawn("high" .. i)
+        high:set("Position", {x = i * 4 - 10, z = -5})
+        high:set("Stage", {pad = i, row = 1})
     end
     -- An earlier version left these behind in world storage.
     for _, rail in ipairs(ecs.query({"Rail"})) do rail:despawn() end
@@ -190,16 +169,15 @@ local function pickup(coins, newest)
 end
 
 local function paint(run)
-    run.sky1, run.sky2, run.sky3 = skyColor(run.step, 2), skyColor(run.step, 5), skyColor(run.step, 8)
     for _, zone in ipairs(zones) do
         if run.step >= zone.from then run.zone = zone end
     end
 end
 
-local function newRun(profile)
+local function newRun(profile, pad)
     serial = serial + 1
     local run = {
-        serial = serial, profile = profile, phase = "climb", step = 0, facing = 1,
+        serial = serial, profile = profile, pad = pad, phase = "climb", step = 0, facing = 1,
         bits = 0, coins = 0, recent = {0, 0, 0, 0, 0}, record = top[1] and top[1].score or 0,
     }
     local bit = 1
@@ -274,7 +252,16 @@ hook.Add("Input", "Stairs.keys", function(player, key, entity)
     local run = runs[player.id]
     if key == "E" then
         if not run and entity and entity:has("Pad") then
-            runs[player.id] = newRun(load(player))
+            local pad = entity:get("Pad").number
+            for _, other in pairs(runs) do
+                if other.pad == pad then
+                    outbox[player.id] = "That pad is taken. Try another."
+                    return
+                end
+            end
+            run = newRun(load(player), pad)
+            run.place = true -- stand them on the pad, facing away from the camera
+            runs[player.id] = run
         end
         return
     end
@@ -323,7 +310,7 @@ local function viewOf(profile, run)
         limit = run.phase == "fall" and 0 or limit(run),
         bits = run.bits, coins = run.coins, count = "" .. count,
         stats = stamina .. "      " .. wallet .. "      " .. record,
-        sky1 = run.sky1, sky2 = run.sky2, sky3 = run.sky3,
+        pad = run.pad, px = run.pad * 4 - 10, pz = -5,
     }
 end
 
@@ -338,10 +325,13 @@ hook.Add("Step", "Stairs.runs", function(tick, players)
 
         if run and run.phase == "climb" and run.deadline and now >= run.deadline then fail(run) end
         if run and run.phase == "fall" and now >= run.endsAt then
-            run = newRun(profile)
+            run = newRun(profile, run.pad)
             runs[id] = run
         end
 
+        if run and run.place then
+            player.reset, player.yaw, run.place = "pad" .. run.pad, 0, nil
+        end
         player.occlude = true
         player.suffix = run and "   " .. run.step .. " steps" or ""
         player.notice = outbox[id]

@@ -45,21 +45,28 @@ class Client {
       button(id, x, y, w, h, label, f, t, on) { num(x, y, w, h); color(f); color(t); assert.equal(typeof on, 'boolean'); op('button', `${id}:${label}:${on}`); },
       billboard: num,
     });
+    this.cameras = 0;
+    const camera = toTable({ set: (...v) => { assert.equal(v.length, 7); num(...v); this.cameras++; } }), input = toTable({ lock() {} });
+    const table = toTable({ insert(t, v) { if (t.length < 96) t.set(t.length + 1, v); } });
     const ui = toTable({ open: m => { this.menu = m; }, close: () => { this.menu = null; }, send });
-    const shared = new Table(), globals = { shared, view: this.view, draw, ui, hook: this.hooks.table, math: toTable(math) };
+    const shared = new Table(), globals = { shared, view: this.view, draw, ui, camera, input, table, ipairs, hook: this.hooks.table, math: toTable(math) };
     this.tokens = CLIENT.reduce((n, f) => n + run(read(f), globals, { client: true }), 0);
   }
   frame(event = 'Draw', arg) {
-    this.drawn = []; this.hooks.fire('Update', 1 / HZ); this.hooks.fire(event, arg);
+    this.drawn = []; this.hooks.fire('Update', 1 / HZ); this.hooks.fire('Render', 1 / HZ); this.hooks.fire(event, arg);
     this.maxOps = Math.max(this.maxOps, this.drawn.length);
     assert.ok(this.drawn.length <= 64, `${this.drawn.length} draw calls`);
     return this.drawn.map(d => d.text).filter(Boolean);
   }
   // Direction of the next step as drawn, or undefined when no stairs are visible.
   next() {
-    this.frame(); const cy = 720 * 0.68;
-    const b = this.drawn.find(d => d.box?.[2] === 68 && Math.abs(d.box[1] - (cy - 46)) < 1)?.box;
-    return b && (b[0] > 640 ? 1 : 0);
+    const b = this.steps().find(b => Math.abs(b[1] - 52) < 1);
+    return b && (b[0] > 160 ? 1 : 0);
+  }
+  // The stairs on the low panel of pad 1, as [centre, top, width, color].
+  steps() {
+    this.frame('DrawWorld', toTable({ id: 'pad1', distance: 1, Stage: { pad: 1, row: 0 } }));
+    return this.drawn.filter(d => d.box?.[2] === 30).map(d => d.box);
   }
   shown() { const t = this.frame().find(t => /^\d+$/.test(t)); return t === undefined ? undefined : +t; }
 }
@@ -114,7 +121,7 @@ class Game {
       this.blocked = this.hooks.fire('Step', this.tick, toTable(snaps), new Table());
       this.players.forEach((p, i) => {
         const s = fromTable(snaps[i]); checkFields(s.view, 'view');
-        p.view = { ...s.view, phase: s.view.run === undefined ? 'idle' : s.view.limit === 0 ? 'fall' : 'climb' }; p.suffix = s.suffix; if (s.notice) { assert.ok(bytes(s.notice) <= 140); p.notice = s.notice; }
+        p.view = { ...s.view, phase: s.view.run === undefined ? 'idle' : s.view.limit === 0 ? 'fall' : 'climb' }; p.suffix = s.suffix; if (s.reset) { p.reset = s.reset; p.resets = (p.resets ?? 0) + 1; assert.equal(s.yaw, 0); } if (s.notice) { assert.ok(bytes(s.notice) <= 140); p.notice = s.notice; }
         this.later(() => p.client.view.set('data', toTable(s.view)));
       });
       due.forEach(([, fn]) => fn());
@@ -150,6 +157,7 @@ test('F keeps direction, C turns, and the screen follows the server under lag', 
     g.step(lag * 2 + 2);
     assert.equal(p.view.step, 120, `server at lag ${lag}`); assert.equal(p.view.phase, 'climb');
     assert.match(p.suffix, /120 steps/); assert.equal(g.blocked, true);
+    assert.equal(p.reset, 'pad1'); assert.equal(p.resets, 1, 'placed on the pad once');
   }
 });
 
@@ -184,7 +192,7 @@ test('stamina runs out, sooner higher up and later when upgraded', () => {
 test('a dropped or unseen key press heals without a reset', () => {
   const g = new Game({ lag: 3 }), p = g.mount(g.join('Ana')), b = bot(p);
   for (let i = 0; i < 5; i++) { g.press(p, b.key(true)); g.step(15); }
-  const look = () => { p.client.frame(); return p.client.drawn.filter(d => d.box?.[2] === 68).map(d => d.box); }, before = look();
+  const look = () => p.client.steps(), before = look();
   g.press(p, b.key(true), undefined, { drop: true }); g.step(10);
   assert.notDeepEqual(look(), before); g.step(80);
   assert.deepEqual(look(), before); assert.equal(p.view.phase, 'climb');
@@ -284,13 +292,12 @@ test('lobby records sort, cap at five, persist and are announced', () => {
   sign.hooks.fire('DrawWorld', toTable({ id: 'shop', distance: 5, Shop: { open: true } }));
 });
 
-test('every height draws within 64 calls, and the sky changes smoothly', () => {
+test('every height draws within 64 calls, and zones are announced', () => {
   const g = new Game(), p = g.mount(g.join('Ana', { level: 20 })), b = bot(p);
-  const rgb = c => [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16));
-  let sky = p.view.sky1, names = new Set();
+  const names = new Set();
   for (let i = 0; i < 1100; i++) {
     g.press(p, b.key(true)); g.step(12);
-    rgb(p.view.sky1).forEach((v, k) => assert.ok(Math.abs(v - rgb(sky)[k]) <= 3)); sky = p.view.sky1;
+    p.client.steps(); p.client.frame();
     if (/^You reached/.test(p.notice)) names.add(p.notice);
   }
   assert.equal(p.view.step, 1100); assert.equal(names.size, 6, [...names].join());
@@ -300,12 +307,23 @@ test('every height draws within 64 calls, and the sky changes smoothly', () => {
   console.log(`busiest frame: ${p.client.maxOps} draw calls`);
 });
 
+test('the camera and panels belong to one climber per pad', () => {
+  const g = new Game(), a = g.join('Ana'), b = g.join('Bo');
+  g.step(3); a.client.frame(); assert.equal(a.client.cameras, 0, 'free camera in the lobby');
+  g.mount(a); a.client.frame(); assert.ok(a.client.cameras > 0); assert.ok(a.client.steps().length >= 4);
+  g.press(b, 'E', 'pad1'); g.step(3); assert.equal(b.view.phase, 'idle'); assert.match(b.notice, /taken/);
+  assert.equal(b.client.steps().length, 0, 'no stairs for a bystander');
+  a.client.frame('DrawWorld', toTable({ id: 'high2', distance: 4, Stage: { pad: 2, row: 1 } })); assert.equal(a.client.drawn.length, 0);
+  g.press(b, 'E', 'pad2'); g.step(3); assert.equal(b.view.pad, 2); assert.equal(b.reset, 'pad2');
+  g.press(a, 'X'); g.step(3); g.press(b, 'X'); g.step(3); g.press(b, 'E', 'pad1'); g.step(3); assert.equal(b.view.pad, 1);
+});
+
 test('sixteen players mashing keys never cause an error', () => {
   let seed = 9; const rnd = n => (seed = seed * 48271 % 2147483647) % n;
   const g = new Game({ lag: 2 }); for (let i = 0; i < 16; i++) g.join(`P${i}`);
   for (let i = 0; i < 4000; i++) {
     const p = g.players[rnd(16)], key = 'FFFCCCXE'[rnd(8)];
-    g.press(p, key, key === 'E' ? ['pad1', 'shop', 'board'][rnd(3)] : undefined); g.step();
+    g.press(p, key, key === 'E' ? ['pad1', 'pad2', 'pad3', 'pad4', 'shop', 'board'][rnd(6)] : undefined); g.step();
   }
   assert.ok(g.players.some(p => bestOf(p) > 1));
 });
@@ -323,5 +341,8 @@ test('package and client stay inside the documented limits', () => {
   const map = json('maps/summit.json');
   assert.equal(map.player_spawns.length, world.max_players);
   for (const s of map.player_spawns) assert.ok(s.every(v => Math.abs(v) < map.field_limit));
+  const known = ['field_limit', 'ground_color', 'environment', 'sky_color', 'horizon_color', 'player_spawns', 'locations', 'decorations'];
+  assert.deepEqual(Object.keys(map).filter(k => !known.includes(k)), [], 'only fields the current guide lists');
+  assert.deepEqual(Object.keys(map.locations), ['pad1', 'pad2', 'pad3', 'pad4']);
   console.log(`client: ${c.tokens} tokens, ${bytes(CLIENT.map(read).join(''))} bytes`);
 });

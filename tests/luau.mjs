@@ -52,7 +52,7 @@ function tokenize(source) {
   return tokens.concat({ kind: 'end', text: '<end>' });
 }
 
-// client: true enforces the documented client subset (no loops, only host calls).
+// client: true enforces the documented client subset (ipairs loops, only host calls).
 // Returns the token count, which the client limits.
 export function run(source, globals, { client = false } = {}) {
   const tokens = tokenize(source);
@@ -115,7 +115,7 @@ export function run(source, globals, { client = false } = {}) {
     if (accept('false')) return 'false';
     if (accept('function')) return fn();
     if (accept('not')) return `(!$.truthy(${expression(6)}))`;
-    if (accept('#')) { if (client) throw Error('# in client script'); return `$.len(${expression(6)})`; }
+    if (accept('#')) { return `$.len(${expression(6)})`; }
     if (accept('-')) return `$.neg(${expression(6)})`;
     if (accept('{')) {
       const items = [];
@@ -164,17 +164,18 @@ export function run(source, globals, { client = false } = {}) {
       return js;
     }
     if (accept('for')) {
-      if (client) throw Error('loop in client script');
       const ids = [name()];
       let head;
       scopes.push(new Set());
       if (accept('=')) {
+        if (client) throw Error('counting loop in client script');
         const [from, to, step = '1'] = list(), v = declare(ids[0]);
         head = `for(let ${v}=${from},e=${to},s=${step};s>0?${v}<=e:${v}>=e;${v}+=s)`;
       } else {
         while (accept(',')) ids.push(name());
         expect('in');
-        const items = expression();
+        if (client && (tokens[at].text !== 'ipairs' || tokens[at + 2].kind !== 'name' || tokens[at + 3].text !== ')')) throw Error('client loops must be ipairs(list)');
+        const items = client ? `G.ipairs(${(at++, args()[0])})` : expression();
         head = `for(let [${ids.map(declare).join(',')}] of ${items})`;
       }
       expect('do');
@@ -205,5 +206,5 @@ export const pairs = t => [...t.map];
 export const ipairs = t => Array.from({ length: t.length }, (_, i) => [i + 1, t.get(i + 1)]);
 export const math = {
   min: Math.min, max: Math.max, floor: Math.floor, ceil: Math.ceil, abs: Math.abs,
-  clamp: (v, a, b) => Math.min(Math.max(v, a), b),
+  clamp: (v, a, b) => Math.min(Math.max(v, a), b), sin: Math.sin, cos: Math.cos,
 };
