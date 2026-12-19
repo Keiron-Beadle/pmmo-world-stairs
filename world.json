@@ -21,7 +21,6 @@
     "models/rock.json",
     "models/tuft.json",
     "models/beam.json",
-    "models/beam2.json",
     "models/coin.json",
     "models/gem.json",
     "audio/jump.wav",

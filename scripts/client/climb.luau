@@ -24,6 +24,7 @@ local slide = 1
 local sparkle = 1
 local gemmed = false -- the last pickup was a gem
 local flash = 1 -- the beam on the step just left
+local lit = 0 -- the step whose sparks have been shown
 local rush = 0
 local pop = false -- a pickup burst is owed
 local camX = 0
@@ -231,8 +232,10 @@ hook.Add("Render", "Stairs.scene", function(dt)
     scene.model("step0", game.model, x, y, z, 0)
     if step >= 1 then
         scene.model("back1", game.model, x - came * RUN, y - RISE, z, 0)
-        -- A beam of light on the step just left, thinning as it fades.
-        if flash < 1 then scene.model("beam", flash < 0.5 and "beam" or "beam2", x - came * RUN, y - RISE, z, 0) end
+        -- A tapered streak of light lifts off the step just left, with a puff of sparks.
+        if flash < 1 then scene.model("beam", "beam", x - came * RUN, y - RISE + flash * flash * 9, z, 0) end
+        if lit ~= step and not game.ride then scene.burst(x - came * RUN, y - RISE + 0.3, z, "6fa8ff") end
+        lit = step
     end
     if step >= 2 then
         local older = math.floor(bits / 4)
