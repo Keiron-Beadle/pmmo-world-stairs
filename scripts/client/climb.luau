@@ -182,7 +182,7 @@ hook.Add("Update", "Stairs.sync", function(dt)
         end
     end
     -- Report until the server agrees. Requests share the five a second key limit.
-    if told >= 0.25 and not game.ride and game.limit ~= 0 and (step > game.step or failed) then
+    if told >= 0.21 and not game.ride and game.limit ~= 0 and (step > game.step or failed) then
         told = 0
         net.request("at", {run = run, step = step, fail = failed})
     end
