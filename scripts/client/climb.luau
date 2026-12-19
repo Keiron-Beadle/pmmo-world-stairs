@@ -23,7 +23,7 @@ local clock = 0
 local slide = 1
 local sparkle = 1
 local gemmed = false -- the last pickup was a gem
-local flash = 1 -- the beam on the step just left
+local flash = 1 -- time since the last jump began, for its effects
 local seen = 1 -- flash as of the last frame, to catch the moment a jump starts
 local shook = false
 local riding = false
@@ -125,7 +125,7 @@ hook.Add("Update", "Stairs.sync", function(dt)
         held = true
         audio.play("start")
     elseif game.ride then
-        -- The ring, beam and jump sound pulse five times a second on the way up.
+        -- The sparks, flash and jump sound pulse five times a second on the way up.
         if game.step > step and flash > 0.5 then
             flash = 0
             audio.play("jump")
@@ -157,7 +157,7 @@ hook.Add("Update", "Stairs.sync", function(dt)
         left = game.limit
         slide = 1
     end
-    -- The same hop, beam, sound and pickup as a predicted jump, in case this
+    -- The same hop, sparks, sound and pickup as a predicted jump, in case this
     -- client's key listener did not see the press.
     if landed then
         slide = 0
@@ -252,7 +252,6 @@ hook.Add("Render", "Stairs.scene", function(dt)
         scene.particles({x = game.px + x, y = TOP + y + 1, z = z}, {color = gemmed and "d38cff" or "ffd92e", size = 0.14, lifetime = 0.7, amount = 24, speed = 4})
     end
     local fresh = flash < seen -- a jump began this frame
-    local late = seen <= 0.2 and flash > 0.2 -- the beam follows a moment after
     seen = flash
     -- A jump throws out a shell of sparks with no gravity, a flash of light, and
     -- a streak that follows the climber through the hop.
@@ -273,12 +272,10 @@ hook.Add("Render", "Stairs.scene", function(dt)
     scene.model("step0", game.model, x, y, z, 0)
     if step >= 1 then
         scene.model("back1", game.model, x - came * RUN, y - RISE, z, 0)
-        -- Sparks on the step just left, then a beam of light that fades by itself.
-        -- It is short-lived so a fast climb shows one or two beams, not a row of them.
+        -- Sparks on the step just left.
         local bx = x - came * RUN
         local by = y - RISE
         if fresh then scene.particles({x = bx, y = by + 0.3, z = z}, {color = "6fa8ff", size = 0.12, lifetime = 0.5, amount = 14, speed = 2.5}) end
-        if late then scene.beam({x = bx, y = by, z = z}, {x = bx, y = by + 5, z = z}, {color = "6fa8ff", size = 0.18, lifetime = 0.2}) end
     end
     if step >= 2 then
         local older = math.floor(bits / 4)

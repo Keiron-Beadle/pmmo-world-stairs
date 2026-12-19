@@ -166,7 +166,7 @@ test('F keeps direction, C turns, and the screen follows the server under lag', 
     assert.equal(p.reset, 'pad1'); assert.equal(p.resets, 1, 'placed on the pad once'); const goat = p.client.models.find(m => m.model === 'goat');
     assert.ok(Math.abs(goat.y - (1.66 + 120 * 1.1)) < 0.01, 'the climber is 120 steps up'); assert.ok(Math.abs(goat.x - (-6 + p.view.col * 1.2)) < 0.01); assert.equal(p.client.hidden, true);
     assert.equal(p.client.sounds.filter(s => s !== 'start').length, 120); assert.ok(p.client.sounds.includes('jump'));
-    assert.equal(p.client.fx.beam, 120, 'one beam a jump'); assert.equal(p.client.fx.light, 120); assert.equal(p.client.fx.shake, undefined);
+    assert.equal(p.client.fx.light, 120); assert.equal(p.client.fx.shake, undefined);
   }
 });
 
