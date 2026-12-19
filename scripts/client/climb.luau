@@ -1,8 +1,8 @@
 -- The climb. Each client places its own stairs and climber as local models, so
 -- only the climber sees them. The stairs stay put in the world and the climber
 -- really travels up them, with the camera following. The player's own character
--- waits on the pad, hidden. Key presses move this local copy at once and the
--- server confirms them a moment later. If the two disagree, the server wins.
+-- waits on the pad, hidden. This script judges every key press itself and tells
+-- the server a few times a second which step it has reached.
 -- Client scripts have no remainder operator, so n - floor(n / 2) * 2 reads the
 -- lowest bit.
 local run = 0
@@ -26,7 +26,8 @@ local gemmed = false -- the last pickup was a gem
 local flash = 1 -- the beam on the step just left
 local lit = 0 -- the step whose sparks have been shown
 local rings = {"ring1", "ring2", "ring3", "ring4", "ring5", "ring6"}
-local rush = 0
+local told = 0 -- seconds since the last report
+local riding = false
 local pop = false -- a pickup burst is owed
 local camX = 0
 local camY = 0
@@ -59,19 +60,17 @@ table.insert(leads, 1)
 table.insert(leads, 2)
 table.insert(leads, 3)
 table.insert(leads, 4)
+table.insert(leads, 5)
+table.insert(leads, 6)
+table.insert(leads, 7)
+table.insert(leads, 8)
 
 hook.Add("Input", "Stairs.press", function(key, pressed)
     local game = view.data
     if not pressed or failed or not game.run or game.ride or game.limit == 0 or game.run ~= run then return end
     if key ~= "F" and key ~= "C" then return end
-    if step - game.step > 3 then return end
+    if step - game.step > 7 then return end -- the stairs are only known so far ahead
     local path = math.floor(bits / 16)
-    -- The host drops presses beyond five a second. Predicting one it drops
-    -- puts this screen a step ahead, and the next press then counts as a miss.
-    if quiet < 0.21 then
-        rush = 1
-        return
-    end
     quiet = 0
     if key == "C" then facing = 1 - facing end
     if path - math.floor(path / 2) * 2 == facing then
@@ -111,7 +110,7 @@ hook.Add("Update", "Stairs.sync", function(dt)
     slide = math.min(1, slide + dt * 7)
     sparkle = math.min(1, sparkle + dt * 1.1)
     flash = math.min(1, flash + dt * 2.5)
-    rush = math.max(0, rush - dt * 2)
+    told = told + dt
 
     local reset = false
     local landed = false -- the server counted a jump this client never predicted
@@ -127,6 +126,7 @@ hook.Add("Update", "Stairs.sync", function(dt)
     elseif game.ride then
         reset = true
         held = true
+        riding = true
     elseif game.limit == 0 then -- falling
         if not failed then
             failed = true
@@ -137,10 +137,13 @@ hook.Add("Update", "Stairs.sync", function(dt)
         facing = game.facing
     elseif game.step > step then
         reset = true
-        landed = true
-    elseif quiet > 0.8 and (failed or step ~= game.step or facing ~= game.facing) then
+        landed = not riding -- the last steps of an elevator ride are not a jump
+    elseif failed and failTime > 1.5 then -- the server never heard of this fall
+        reset = true
+    elseif not failed and quiet > 1.5 and (step ~= game.step or facing ~= game.facing) then
         reset = true
     end
+    if not game.ride then riding = false end
     if reset then
         step = game.step
         facing = game.facing
@@ -164,7 +167,19 @@ hook.Add("Update", "Stairs.sync", function(dt)
             audio.play("jump")
         end
     end
-    if not held and not failed then left = math.max(0, left - dt) end
+    if not held and not failed then
+        left = math.max(0, left - dt)
+        if left == 0 then -- out of stamina
+            failed = true
+            failTime = 0
+            audio.play("fail")
+        end
+    end
+    -- Report until the server agrees. Requests share the five a second key limit.
+    if told >= 0.25 and not game.ride and game.limit ~= 0 and (step > game.step or failed) then
+        told = 0
+        ui.send("at", {run = run, step = step, fail = failed})
+    end
     drop = 0
     if failed then drop = math.max(0, failTime - shared.HANG) end
 
@@ -304,8 +319,6 @@ hook.Add("Draw", "Stairs.climb", function()
     elseif step < 6 or failed then
         draw.rect(cx - 236, h - 52, 472, 36, "14102cb0")
         draw.text(cx - 214, h - 28, "[F]  Jump ahead      [C]  Turn and jump      [X]  Get off", 16, "ffffff")
-    elseif rush > 0 then
-        draw.text(cx - 110, h - 28, "Too fast! Ease off a little", 18, "ffd92e")
     end
 
     -- A red jolt on a miss.
