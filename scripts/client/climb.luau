@@ -25,6 +25,7 @@ local sparkle = 1
 local gemmed = false -- the last pickup was a gem
 local flash = 1 -- the beam on the step just left
 local lit = 0 -- the step whose sparks have been shown
+local riding = false
 local rings = {"ring1", "ring2", "ring3", "ring4", "ring5", "ring6"}
 local rush = 0
 local pop = false -- a pickup burst is owed
@@ -119,8 +120,14 @@ hook.Add("Update", "Stairs.sync", function(dt)
         held = true
         audio.play("start")
     elseif game.ride then
+        -- The ring, beam and jump sound pulse five times a second on the way up.
+        if game.step > step and flash > 0.5 then
+            flash = 0
+            audio.play("jump")
+        end
         reset = true
         held = true
+        riding = true
     elseif game.limit == 0 then -- falling
         if not failed then
             failed = true
@@ -131,7 +138,7 @@ hook.Add("Update", "Stairs.sync", function(dt)
         facing = game.facing
     elseif game.step > step then
         reset = true
-        landed = true
+        landed = not riding -- the last steps of a ride are not a jump: stamina waits
     elseif quiet > 0.8 and (failed or step ~= game.step or facing ~= game.facing) then
         reset = true
     end
@@ -144,6 +151,7 @@ hook.Add("Update", "Stairs.sync", function(dt)
     end
     -- The same hop, beam, sound and pickup as a predicted jump, in case this
     -- client's key listener did not see the press.
+    if not game.ride then riding = false end
     if landed then
         slide = 0
         flash = 0
@@ -221,7 +229,7 @@ hook.Add("Render", "Stairs.scene", function(dt)
     end
     if not game.body then scene.model("climber", "goat", game.px + x, TOP + y, z, look) end
     -- A ring of light bursts out of the climber and travels with it.
-    if flash < 0.6 and not game.ride and not failed then
+    if flash < 0.6 and not failed then
         scene.model("ring", rings[math.floor(flash * 10) + 1], game.px + x, TOP + y + 0.5, z, 0)
     end
     if pop then
@@ -244,7 +252,7 @@ hook.Add("Render", "Stairs.scene", function(dt)
             local t = (flash - 0.2) * 1.25
             scene.model("beam", "beam", x - came * RUN, y - RISE + t * t * 9, z, 0)
         end
-        if lit ~= step and not game.ride then scene.burst(x - came * RUN, y - RISE + 0.3, z, "6fa8ff") end
+        if lit ~= step and (not game.ride or flash == 0) then scene.burst(x - came * RUN, y - RISE + 0.3, z, "6fa8ff") end
         lit = step
     end
     if step >= 2 then
