@@ -25,6 +25,7 @@ local sparkle = 1
 local gemmed = false -- the last pickup was a gem
 local flash = 1 -- the beam on the step just left
 local lit = 0 -- the step whose sparks have been shown
+local rings = {"ring1", "ring2", "ring3", "ring4", "ring5", "ring6"}
 local rush = 0
 local pop = false -- a pickup burst is owed
 local camX = 0
@@ -218,6 +219,10 @@ hook.Add("Render", "Stairs.scene", function(dt)
         y = camY
     end
     scene.model("climber", "goat", game.px + x, TOP + y, z, look)
+    -- A ring of light bursts out of the climber and travels with it.
+    if flash < 0.6 and not game.ride and not failed then
+        scene.model("ring", rings[math.floor(flash * 10) + 1], game.px + x, TOP + y + 0.5, z, 0)
+    end
     if pop then
         pop = false
         scene.burst(game.px + x, TOP + y + 1, z, "ffd92e")
@@ -233,7 +238,11 @@ hook.Add("Render", "Stairs.scene", function(dt)
     if step >= 1 then
         scene.model("back1", game.model, x - came * RUN, y - RISE, z, 0)
         -- A tapered streak of light lifts off the step just left, with a puff of sparks.
-        if flash < 1 then scene.model("beam", "beam", x - came * RUN, y - RISE + flash * flash * 9, z, 0) end
+        -- It starts a moment after the ring.
+        if flash > 0.2 and flash < 1 then
+            local t = (flash - 0.2) * 1.25
+            scene.model("beam", "beam", x - came * RUN, y - RISE + t * t * 9, z, 0)
+        end
         if lit ~= step and not game.ride then scene.burst(x - came * RUN, y - RISE + 0.3, z, "6fa8ff") end
         lit = step
     end
