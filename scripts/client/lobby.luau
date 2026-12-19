@@ -21,6 +21,13 @@ hook.Add("Draw", "Stairs.prompt", function()
     end
     draw.rect(view.width / 2 - 110, view.height / 2 + 30, 220, 36, ink)
     draw.text(view.width / 2 - 94, view.height / 2 + 54, text, 15, white)
+    local game = view.data
+    if not target.Pad or not game.lift1 then return end
+    draw.rect(view.width / 2 - 110, view.height / 2 + 70, 220, 100, ink)
+    draw.text(view.width / 2 - 94, view.height / 2 + 92, game.lift1, 13, gold)
+    draw.text(view.width / 2 - 94, view.height / 2 + 114, game.lift2 or "", 13, gold)
+    draw.text(view.width / 2 - 94, view.height / 2 + 136, game.lift3 or "", 13, gold)
+    draw.text(view.width / 2 - 94, view.height / 2 + 158, game.lift4 or "", 13, gold)
 end)
 
 hook.Add("Input", "Stairs.shop", function(key, pressed)

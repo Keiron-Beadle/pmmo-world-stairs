@@ -11,6 +11,10 @@ local rules = {
     cost_base = 10, cost_per_level = 5,
     -- Pickups on every fifth step are purple gems. The client draws them that way too.
     coin_value = 1, gem_value = 5, gem_every = 5,
+    -- Keys 1 to 4 at a pad buy an elevator ride to lift_every steps times the key,
+    -- for lift_cost coins times the key, once the climber's best has reached it.
+    -- The ride starts and ends at lift_slow steps a second.
+    lift_every = 250, lift_cost = 100, lift_slow = 4,
 }
 
 local BEHIND = 4
@@ -72,7 +76,7 @@ end
 hook.Add("Start", "Stairs.setup", function()
     seed = math.floor(ecs.now()) % 2147483646 + 1
     for i = 1, 4 do
-        place("pad" .. i, "pad", i * 4 - 10, -5, 0, 1.8, 1.3):set("Pad", {number = i})
+        place("pad" .. i, "pad", i * 4 - 10, shared.PAD_Z, 0, 1.8, 1.3):set("Pad", {number = i})
     end
     -- An earlier version left these behind in world storage.
     for _, rail in ipairs(ecs.query({"Rail"})) do rail:despawn() end
@@ -205,7 +209,7 @@ local function nextWay(bits)
     return math.floor(bits / CURRENT) % 2
 end
 
-local function climb(run)
+local function climb(run, riding)
     run.step = run.step + 1
     run.col = run.col + nextWay(run.bits) * 2 - 1
     run.bits = math.floor(run.bits / 2) + (random(2) - 1) * NEWEST
@@ -215,7 +219,7 @@ local function climb(run)
     run.deadline = now + math.ceil((limit(run) + GRACE) * HZ)
     local profile = run.profile
     profile.best = math.max(profile.best, run.step)
-    if math.floor(run.coins / CURRENT) % 2 == 1 then
+    if not riding and math.floor(run.coins / CURRENT) % 2 == 1 then
         local gem = run.step % rules.gem_every == 0
         profile.money = math.min(1000000000, profile.money + (gem and rules.gem_value or rules.coin_value))
     end
@@ -248,10 +252,29 @@ input.bind("E", shared.REACH)
 input.bind("F")
 input.bind("C")
 input.bind("X")
+for floor = 1, 4 do input.bind("" .. floor, shared.REACH) end
+
+-- An elevator plays the stairs by itself: slowly at first, fastest half way,
+-- slowly again at the end. Nothing is collected on the way up.
+local function ride(run)
+    local share = run.step / run.goal
+    local fastest = 30 + run.goal / 12.5
+    run.rode = run.rode + (rules.lift_slow + (fastest - rules.lift_slow) * 4 * share * (1 - share)) / HZ
+    local jumps = math.min(math.floor(run.rode), run.goal - run.step)
+    run.rode = run.rode - jumps
+    for _ = 1, jumps do
+        run.facing = nextWay(run.bits)
+        climb(run, true)
+    end
+    if run.step >= run.goal then
+        run.phase, run.deadline = "climb", nil -- stamina waits for the first jump
+    end
+end
 
 hook.Add("Input", "Stairs.keys", function(player, key, entity)
     local run = runs[player.id]
-    if key == "E" then
+    local floor = tonumber(key)
+    if key == "E" or floor then
         if not run and entity and entity:has("Pad") then
             local pad = entity:get("Pad").number
             for _, other in pairs(runs) do
@@ -260,8 +283,22 @@ hook.Add("Input", "Stairs.keys", function(player, key, entity)
                     return
                 end
             end
-            run = newRun(load(player), pad)
+            local profile = load(player)
+            if floor then
+                local goal, cost = floor * rules.lift_every, floor * rules.lift_cost
+                if profile.best < goal then
+                    outbox[player.id] = "Climb " .. goal .. " steps to unlock that elevator."
+                    return
+                elseif profile.money < cost then
+                    outbox[player.id] = "That elevator costs " .. cost .. " coins."
+                    return
+                end
+                profile.money = profile.money - cost
+                save(player)
+            end
+            run = newRun(profile, pad)
             run.place = true -- stand them on the pad, facing away from the camera
+            if floor then run.phase, run.goal, run.rode = "ride", floor * rules.lift_every, 0 end
             runs[player.id] = run
         end
         return
@@ -295,11 +332,18 @@ local function viewOf(profile, run)
     local stamina = "Stamina level " .. profile.level
     if not run then
         local full = profile.level >= rules.max_level
-        return {
+        local idle = {
             wallet = wallet, record = record, stamina = stamina,
             offer = full and "Fully upgraded" or "Upgrade for " .. upgradeCost(profile) .. " coins",
             affordable = canUpgrade(profile),
         }
+        for floor = 1, 4 do
+            local goal = floor * rules.lift_every
+            if profile.best >= goal then
+                idle["lift" .. floor] = "[" .. floor .. "]   Elevator to " .. goal .. "   " .. floor * rules.lift_cost .. " coins"
+            end
+        end
+        return idle
     end
     local count = run.step
     if run.phase == "fall" then
@@ -311,7 +355,7 @@ local function viewOf(profile, run)
         limit = run.phase == "fall" and 0 or limit(run),
         bits = run.bits, coins = run.coins, count = "" .. count,
         stats = stamina .. "      " .. wallet .. "      " .. record,
-        px = run.pad * 4 - 10, pz = -5, col = run.col,
+        px = run.pad * 4 - 10, col = run.col, ride = run.phase == "ride",
     }
 end
 
@@ -324,6 +368,7 @@ hook.Add("Step", "Stairs.runs", function(tick, players)
         local profile, run = profiles[id], runs[id]
         present[id] = true
 
+        if run and run.phase == "ride" then ride(run) end
         if run and run.phase == "climb" and run.deadline and now >= run.deadline then fail(run) end
         if run and run.phase == "fall" and now >= run.endsAt then
             run = newRun(profile, run.pad)

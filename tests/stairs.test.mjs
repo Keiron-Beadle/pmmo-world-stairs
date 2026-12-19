@@ -355,3 +355,20 @@ test('package and client stay inside the documented limits', () => {
   assert.deepEqual(Object.keys(map.locations), ['pad1', 'pad2', 'pad3', 'pad4']);
   console.log(`client: ${c.tokens} tokens, ${bytes(CLIENT.map(read).join(''))} bytes`);
 });
+
+test('an elevator plays the stairs up to a floor the climber has reached and paid for', () => {
+  const g = new Game(), p = g.join('Ada', { money: 250, best: 600 });
+  g.step(3); g.press(p, '3', 'pad1'); g.step(3); assert.equal(p.view.phase, 'idle'); assert.match(p.notice, /750/);
+  p.client.view.set('target', toTable({ id: 'pad1', distance: 1, Pad: {} }));
+  assert.deepEqual(p.client.frame().filter(t => /Elevator/.test(t)), ['[1]   Elevator to 250   100 coins', '[2]   Elevator to 500   200 coins']);
+  g.press(p, '2', 'pad1'); g.step(3); assert.equal(p.store.money, 50); assert.equal(p.view.ride, true);
+  g.press(p, 'F'); g.step(HZ); assert.ok(p.view.step > 3 && p.view.step < 60, `slow start, ${p.view.step}`);
+  let ticks = HZ; while (p.view.ride) { g.step(); ticks++; assert.ok(ticks < 20 * HZ); }
+  assert.equal(p.view.step, 500); assert.ok(ticks > 5 * HZ, `${ticks} ticks`);
+  g.step(10 * HZ); assert.equal(p.view.phase, 'climb', 'stamina waits for the first jump'); assert.equal(p.count, 500);
+  const goat = p.client.models.find(m => m.model === 'goat'); assert.ok(Math.abs(goat.y - (1.66 + 500 * 1.1)) < 0.01);
+  assert.equal(p.store.money, 50, 'nothing is collected on the ride');
+  const b = bot(p); g.press(p, b.key(true)); g.step(3); assert.equal(p.view.step, 501);
+  g.step(10 * HZ); assert.equal(p.view.step, 0, 'stamina ran out after the jump');
+  const poor = g.join('Bo', { money: 99, best: 300 }); g.step(3); g.press(poor, '1', 'pad2'); g.step(3); assert.equal(poor.view.phase, 'idle'); assert.match(poor.notice, /100 coins/);
+});

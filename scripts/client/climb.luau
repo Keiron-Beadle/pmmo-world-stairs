@@ -16,6 +16,7 @@ local left = 0
 local quiet = 0
 local bits = 0 -- the server's window, moved up to our own step
 local coins = 0
+local held = true -- stamina waits for the first jump, from the pad or off an elevator
 
 -- Animation only.
 local clock = 0
@@ -57,7 +58,7 @@ table.insert(leads, 4)
 
 hook.Add("Input", "Stairs.press", function(key, pressed)
     local game = view.data
-    if not pressed or failed or not game.run or game.limit == 0 or game.run ~= run then return end
+    if not pressed or failed or not game.run or game.ride or game.limit == 0 or game.run ~= run then return end
     if key ~= "F" and key ~= "C" then return end
     if step - game.step > 3 then return end
     local path = math.floor(bits / 16)
@@ -70,6 +71,7 @@ hook.Add("Input", "Stairs.press", function(key, pressed)
         bits = math.floor(bits / 2)
         coins = math.floor(coins / 2)
         slide = 0
+        held = false
         left = game.limit
         local here = math.floor(coins / 16)
         if here > math.floor(here / 2) * 2 then
@@ -107,7 +109,11 @@ hook.Add("Update", "Stairs.sync", function(dt)
         end
         run = game.run
         reset = true
+        held = true
         audio.play("start")
+    elseif game.ride then
+        reset = true
+        held = true
     elseif game.limit == 0 then -- falling
         if not failed then
             failed = true
@@ -128,7 +134,7 @@ hook.Add("Update", "Stairs.sync", function(dt)
         left = game.limit
         slide = 1
     end
-    if step > 0 and not failed then left = math.max(0, left - dt) end
+    if not held and not failed then left = math.max(0, left - dt) end
     drop = 0
     if failed then drop = math.max(0, failTime - shared.HANG) end
 
@@ -154,7 +160,7 @@ hook.Add("Render", "Stairs.scene", function(dt)
     if not game.run then return end
     input.lock()
     scene.hidePlayers()
-    local z = game.pz
+    local z = shared.PAD_Z
     if game.run ~= run then
         camera.set(game.px, TOP + 2.6, z, 0, 0, 11, 0)
         return
@@ -179,13 +185,20 @@ hook.Add("Render", "Stairs.scene", function(dt)
     local turn = 0
     if way < 0 then turn = 3.1416 end
     look = look + (turn - look) * math.min(1, dt * 14)
+    -- On an elevator the server jumps several steps at a time, so the climber
+    -- glides after it and the camera stays on the climber.
+    local follow = math.min(1, dt * (game.ride and 20 or 8))
+    camX = camX + (x - camX) * follow
+    camY = camY + (y - camY) * follow
+    if game.ride then
+        x = camX
+        y = camY
+    end
     scene.model("climber", "goat", game.px + x, TOP + y, z, look)
     if pop then
         pop = false
         scene.burst(game.px + x, TOP + y + 1, z, "ffd92e")
     end
-    camX = camX + (x - camX) * math.min(1, dt * 8)
-    camY = camY + (y - camY) * math.min(1, dt * 8)
     camera.set(game.px + camX, TOP + camY + 2.6, z, 0, 0, 11, 0)
     if drop > 0 then return end
 
@@ -232,7 +245,7 @@ hook.Add("Draw", "Stairs.climb", function()
     if step >= 100 then wide = 48 end
     if step >= 1000 then wide = 64 end
     local share = 1
-    if step > 0 and not failed then share = math.clamp(left / game.limit, 0, 1) end
+    if not held and not failed then share = math.clamp(left / game.limit, 0, 1) end
     draw.text(cx - wide + 3, 69, game.count, 58, "00000050")
     draw.text(cx - wide, 66, game.count, 58, "ffffff")
     draw.rect(cx - 154, 82, 308, 18, "14102cb0")
@@ -240,6 +253,10 @@ hook.Add("Draw", "Stairs.climb", function()
     draw.text(18, 134, game.stats, 16, "ffffff")
     if drop > 0 then
         draw.text(cx - 52, h * 0.3, "Falling!", 30, "ff8a80")
+    elseif game.ride then
+        draw.text(cx - 96, h - 28, "Riding the elevator...", 18, "ffd92e")
+    elseif held and step > 0 then
+        draw.text(cx - 150, h - 28, "Jump when you are ready:  [F]  or  [C]", 18, "ffd92e")
     elseif step < 6 or failed then
         draw.rect(cx - 236, h - 52, 472, 36, "14102cb0")
         draw.text(cx - 214, h - 28, "[F]  Jump ahead      [C]  Turn and jump      [X]  Get off", 16, "ffffff")

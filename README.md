@@ -11,6 +11,8 @@ An endless stair climb into the sky above a small island, on steps only you can 
 
 While you climb, your own character waits on the pad and a goat does the jumping: scripts cannot move or turn a player's character.
 
+At a pad, keys **1** to **4** buy an elevator to 250, 500, 750 or 1,000 steps for 100 coins per 250, once your best climb has reached that height. It plays the stairs for you, slow at each end, and stamina waits for your first jump.
+
 Stamina, prices, and zones are at the top of `scripts/server/stairs.luau`. The island map comes from `node tools/map.mjs`. Fall times are in `scripts/shared/rules.luau`.
 
 Run the checks with `node --test tests/stairs.test.mjs`. They use a mock of the engine, so playtest after changes too.
