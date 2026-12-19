@@ -3,13 +3,13 @@
 An endless stair climb into the sky above a small island, on steps only you can see, for [Project MMO](https://brickwall.dev/mmo/), up to 16 players. Inspired by the Stairs custom game in Overwatch.
 
 - Press **E** at a glowing pad to start.
-- **F** jumps up the way you are facing. **C** turns you around and jumps. **X** gets you off.
+- **Space** jumps up the way you are facing. **Shift** turns you around and jumps. **X** gets you off. F and C also work.
 - Stamina drains while you wait on a step, faster the higher you are. A wrong jump or empty stamina drops you to the bottom.
 - Yellow coins are worth 1 and purple gems 5. Spend them on stamina at the shop.
 - The stairs change color through seven zones on the way to 1,000 steps.
 - The board keeps the five best climbs.
 
-While you climb, your own character waits on the pad and a goat does the jumping: scripts cannot move or turn a player's character.
+While you climb, the server freezes your character and teleports it onto each step. If the game refuses a spot, a goat does the jumping in its place. Your own screen judges each jump and reports your step to the server with `net.request`.
 
 At a pad, keys **1** to **4** buy an elevator to 250, 500, 750 or 1,000 steps for 100 coins per 250, once your best climb has reached that height. It plays the stairs for you, slow at each end, and stamina waits for your first jump.
 

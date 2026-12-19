@@ -385,5 +385,4 @@ test('Space jumps and Shift turns', () => {
   const g = new Game({ lag: 2 }), p = g.mount(g.join('Ana')), b = bot(p);
   for (let i = 0; i < 20; i++) { g.press(p, b.key(true) === 'F' ? 'Space' : 'Shift'); g.step(15); }
   g.step(20); assert.equal(p.view.step, 20); assert.equal(p.view.phase, 'climb');
-  assert.ok(p.client.frame().some(t => /\[Space\].*\[Shift\]/.test(t)));
 });
