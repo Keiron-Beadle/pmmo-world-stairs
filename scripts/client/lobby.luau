@@ -5,22 +5,9 @@ local gold = "ffe14a"
 hook.Add("Draw", "Stairs.stats", function()
     local game = view.data
     if not game.wallet or game.run then return end
-    draw.rect(16, 86, 270, 84, ink)
+    draw.rect(16, 86, 270, 60, ink)
     draw.text(28, 109, game.wallet, 16, gold)
     draw.text(28, 133, game.record, 14, "7be36b")
-    draw.text(28, 157, game.probe or "", 14, "ffffff")
-end)
-
--- Engine test: once a second in the lobby, send one message of each kind.
-local probed = 0
-local plain = true
-hook.Add("Update", "Stairs.probe", function(dt)
-    if view.data.run then return end
-    probed = probed + dt
-    if probed < 1 then return end
-    probed = 0
-    if plain then ui.send("probe") else ui.send("probe", {n = 1}) end
-    plain = not plain
 end)
 
 hook.Add("Draw", "Stairs.prompt", function()

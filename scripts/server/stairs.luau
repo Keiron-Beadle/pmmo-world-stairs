@@ -325,15 +325,6 @@ hook.Add("MenuAction", "Stairs.shop", function(player, action)
     save(player)
 end)
 
--- A test of the engine: does ui.send reach the server when no menu was clicked?
--- The lobby panel shows the answer. Remove this once it is known.
-hook.Add("MenuAction", "Stairs.probe", function(player, action)
-    if action == "probe" then load(player).action = true end
-end)
-hook.Add("Request", "Stairs.probe", function(player, action)
-    if action == "probe" then load(player).request = true end
-end)
-
 -- Clients print every number with a decimal point, so anything shown as text is
 -- sent as text.
 local function viewOf(profile, run)
@@ -347,7 +338,6 @@ local function viewOf(profile, run)
             wallet = wallet, record = record, stamina = stamina,
             offer = full and "Fully upgraded" or "Upgrade for " .. upgradeCost(profile) .. " coins",
             affordable = canUpgrade(profile),
-            probe = "Probe   action " .. (profile.action and "yes" or "no") .. "   request " .. (profile.request and "yes" or "no"),
         }
         for floor = 1, 4 do
             local goal = floor * rules.lift_every
