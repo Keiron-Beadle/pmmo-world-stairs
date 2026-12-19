@@ -1,11 +1,13 @@
--- The climb. Your own character stands on a pad with the camera behind them and
--- hops on the spot. The stairs are models that only this client places, and they
--- slide down past the climber. Key presses move this local copy at once and the
+-- The climb. Each client places its own stairs and climber as local models, so
+-- only the climber sees them. The stairs stay put in the world and the climber
+-- really travels up them, with the camera following. The player's own character
+-- waits on the pad, hidden. Key presses move this local copy at once and the
 -- server confirms them a moment later. If the two disagree, the server wins.
 -- Client scripts have no remainder operator, so n - floor(n / 2) * 2 reads the
 -- lowest bit.
 local run = 0
 local step = 0
+local col = 0 -- how many steps right of the start the current step is
 local facing = 1
 local failed = false
 local failTime = 0
@@ -21,15 +23,19 @@ local slide = 1
 local sparkle = 1
 local rush = 0
 local pop = false -- a pickup burst is owed
+local camX = 0
+local camY = 0
+local look = 0 -- the climber's yaw. Its model faces right at 0 and left at pi.
 
 -- Metres between steps, sideways and up. Two steps up must clear the climber's head.
 local RUN = 1.2
 local RISE = 1.1
-local TOP = 0.16 -- the step underfoot sits just over the pad
+local TOP = shared.GROUND + 0.16 -- the first step sits just over the pad
 -- One name for each step drawn beyond the current one, and for its pickup. The
--- game shows at most 16 local models: 8 steps and up to 3 pickups.
+-- game shows at most 16 local models: 10 steps, up to 3 pickups and the climber.
 local ahead = {}
 local pickups = {}
+local leads = {} -- one entry for each jump the client may be ahead of the server
 table.insert(ahead, "step1")
 table.insert(ahead, "step2")
 table.insert(ahead, "step3")
@@ -44,6 +50,10 @@ table.insert(pickups, "pickup4")
 table.insert(pickups, "pickup5")
 table.insert(pickups, "pickup6")
 table.insert(pickups, "pickup7")
+table.insert(leads, 1)
+table.insert(leads, 2)
+table.insert(leads, 3)
+table.insert(leads, 4)
 
 hook.Add("Input", "Stairs.press", function(key, pressed)
     local game = view.data
@@ -56,6 +66,7 @@ hook.Add("Input", "Stairs.press", function(key, pressed)
     if key == "C" then facing = 1 - facing end
     if path - math.floor(path / 2) * 2 == facing then
         step = step + 1
+        col = col + facing * 2 - 1
         bits = math.floor(bits / 2)
         coins = math.floor(coins / 2)
         slide = 0
@@ -84,12 +95,16 @@ hook.Add("Update", "Stairs.sync", function(dt)
     clock = clock + dt
     quiet = quiet + dt
     failTime = failTime + dt
-    slide = math.min(1, slide + dt * 8)
+    slide = math.min(1, slide + dt * 7)
     sparkle = math.min(1, sparkle + dt * 1.6)
     rush = math.max(0, rush - dt * 2)
 
     local reset = false
     if game.run ~= run then
+        if run == 0 then
+            camX = 0
+            camY = 0
+        end
         run = game.run
         reset = true
         audio.play("start")
@@ -117,16 +132,18 @@ hook.Add("Update", "Stairs.sync", function(dt)
     drop = 0
     if failed then drop = math.max(0, failTime - shared.HANG) end
 
+    -- Move the server's window and position up by the jumps it has not confirmed.
     local lead = step - game.step
     local skip = 1
-    if lead == 1 then
-        skip = 2
-    elseif lead == 2 then
-        skip = 4
-    elseif lead == 3 then
-        skip = 8
-    elseif lead == 4 then
-        skip = 16
+    local way = math.floor(game.bits / 16)
+    col = game.col
+    for i, _ in ipairs(leads) do
+        local half = math.floor(way / 2)
+        if i <= lead then
+            col = col + (way - half * 2) * 2 - 1
+            skip = skip * 2
+        end
+        way = half
     end
     bits = math.floor(game.bits / skip)
     coins = math.floor(game.coins / skip)
@@ -136,23 +153,54 @@ hook.Add("Render", "Stairs.scene", function(dt)
     local game = view.data
     if not game.run then return end
     input.lock()
-    camera.set(game.px, 3.4, game.pz, 0, 0, 11, 0)
-    if game.run ~= run then return end
-
+    scene.hidePlayers()
     local z = game.pz
-    if pop then
-        pop = false
-        scene.burst(game.px, 1.4, z, "ffd92e")
+    if game.run ~= run then
+        camera.set(game.px, TOP + 2.6, z, 0, 0, 11, 0)
+        return
     end
+
     local q = math.floor(bits / 16)
     local k = math.floor(coins / 32)
-    local came = (math.floor(bits / 8) - q * 2) * 2 - 1
+    local past = math.floor(bits / 8)
+    local came = (past - q * 2) * 2 - 1 -- the way the last jump went
+    local air = 1 - slide
+    local way = facing * 2 - 1
+
+    -- The climber hops from the last step to this one. On a miss it leaps the
+    -- wrong way, hangs, and falls back to the pad.
+    local x = (col - came * air) * RUN
+    local y = (step - air) * RISE + slide * air * 2.4
+    if failed then
+        local fall = math.min(1, drop / math.min(shared.FALL_MAX, shared.FALL_BASE + shared.FALL_PER_STEP * step))
+        x = (col + way * math.min(0.6, failTime * 4)) * RUN * (1 - fall)
+        y = step * RISE * (1 - fall * fall) + math.max(0, 0.5 - failTime * 2)
+    end
+    local turn = 0
+    if way < 0 then turn = 3.1416 end
+    look = look + (turn - look) * math.min(1, dt * 14)
+    scene.model("climber", "goat", game.px + x, TOP + y, z, look)
+    if pop then
+        pop = false
+        scene.burst(game.px + x, TOP + y + 1, z, "ffd92e")
+    end
+    camX = camX + (x - camX) * math.min(1, dt * 8)
+    camY = camY + (y - camY) * math.min(1, dt * 8)
+    camera.set(game.px + camX, TOP + camY + 2.6, z, 0, 0, 11, 0)
+    if drop > 0 then return end
+
+    -- The step underfoot, two behind it and seven ahead.
     local gem = (math.floor(step / 5) + 1) * 5 - step -- steps up to the next gem spot
-    local ease = (1 - slide) * (1 - slide)
-    local x = game.px + ease * came * RUN
-    local y = TOP + ease * RISE - drop * drop * 14 -- the stairs drop away on a fall
-    if failed then x = x + math.sin(failTime * 40) * 0.05 end
+    x = game.px + col * RUN
+    y = TOP + step * RISE
     scene.model("step0", game.model, x, y, z, 0)
+    if step >= 1 then
+        scene.model("back1", game.model, x - came * RUN, y - RISE, z, 0)
+    end
+    if step >= 2 then
+        local older = math.floor(bits / 4)
+        scene.model("back2", game.model, x - (came + (older - past * 2) * 2 - 1) * RUN, y - RISE * 2, z, 0)
+    end
     for i, name in ipairs(ahead) do
         local half = math.floor(q / 2)
         x = x + ((q - half * 2) * 2 - 1) * RUN
@@ -161,7 +209,7 @@ hook.Add("Render", "Stairs.scene", function(dt)
         half = math.floor(k / 2)
         scene.model(name, game.model, x, y, z, 0)
         if k > half * 2 then
-            scene.model(pickups[i], (i == gem or i == gem + 5) and "gem" or "coin", x, y + 0.6, z, clock * 3)
+            scene.model(pickups[i], (i == gem or i == gem + 5) and "gem" or "coin", x, y + 0.7, z, clock * 3)
         end
         k = half
     end

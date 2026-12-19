@@ -1,6 +1,6 @@
 # Infinite Stairs
 
-An endless stair climb with your own character, on steps only you can see, for [Project MMO](https://brickwall.dev/mmo/), up to 16 players. Inspired by the Stairs custom game in Overwatch.
+An endless stair climb into the sky above a small island, on steps only you can see, for [Project MMO](https://brickwall.dev/mmo/), up to 16 players. Inspired by the Stairs custom game in Overwatch.
 
 - Press **E** at a glowing pad to start.
 - **F** jumps up the way you are facing. **C** turns you around and jumps. **X** gets you off.
@@ -9,6 +9,8 @@ An endless stair climb with your own character, on steps only you can see, for [
 - The stairs change color through seven zones on the way to 1,000 steps.
 - The board keeps the five best climbs.
 
-Stamina, prices, and zones are at the top of `scripts/server/stairs.luau`. Fall times are in `scripts/shared/rules.luau`.
+While you climb, your own character waits on the pad and a goat does the jumping: scripts cannot move or turn a player's character.
+
+Stamina, prices, and zones are at the top of `scripts/server/stairs.luau`. The island map comes from `node tools/map.mjs`. Fall times are in `scripts/shared/rules.luau`.
 
 Run the checks with `node --test tests/stairs.test.mjs`. They use a mock of the engine, so playtest after changes too.

@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { run, toTable, fromTable, Table, pairs, ipairs, math } from './luau.mjs';
+import { height, GROUND } from '../tools/map.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
@@ -49,14 +50,14 @@ class Client {
     const camera = toTable({ set: (...v) => { assert.equal(v.length, 7); num(...v); this.cameras++; } }), input = toTable({ lock() {} });
     const table = toTable({ insert(t, v) { if (t.length < 96) t.set(t.length + 1, v); } });
     this.models = []; this.sounds = []; this.bursts = 0;
-    const scene = toTable({ model: (id, model, x, y, z, yaw) => { num(x, y, z, yaw); assert.ok(world.files.includes(`models/${model}.json`), `model ${model}`); this.models.push({ id, model, x, y }); }, burst: (x, y, z, c) => { num(x, y, z); color(c); this.bursts++; } });
+    const scene = toTable({ model: (id, model, x, y, z, yaw) => { num(x, y, z, yaw); assert.ok(world.files.includes(`models/${model}.json`), `model ${model}`); this.models.push({ id, model, x, y }); }, burst: (x, y, z, c) => { num(x, y, z); color(c); this.bursts++; }, hidePlayers: () => { this.hidden = true; } });
     const audio = toTable({ play: clip => { assert.ok(world.files.includes(`audio/${clip}.wav`), `clip ${clip}`); this.sounds.push(clip); } });
     const ui = toTable({ open: m => { this.menu = m; }, close: () => { this.menu = null; }, send });
     const shared = new Table(), globals = { shared, view: this.view, draw, ui, camera, input, table, ipairs, scene, audio, hook: this.hooks.table, math: toTable(math) };
     this.tokens = CLIENT.reduce((n, f) => n + run(read(f), globals, { client: true }), 0);
   }
   frame(event = 'Draw', arg) {
-    this.drawn = []; this.models = []; this.hooks.fire('Update', 1 / HZ); this.hooks.fire('Render', 1 / HZ); this.hooks.fire(event, arg);
+    this.drawn = []; this.models = []; this.hidden = false; this.hooks.fire('Update', 1 / HZ); this.hooks.fire('Render', 1 / HZ); this.hooks.fire(event, arg);
     assert.ok(this.models.length <= 16, `${this.models.length} local models`); assert.equal(new Set(this.models.map(m => m.id)).size, this.models.length);
     this.maxOps = Math.max(this.maxOps, this.drawn.length);
     assert.ok(this.drawn.length <= 64, `${this.drawn.length} draw calls`);
@@ -64,10 +65,11 @@ class Client {
   }
   // Direction of the next step as drawn, or undefined when no stairs are visible.
   next() {
-    const b = this.steps().find(b => Math.abs(b[1] - 1.26) < 0.01);
-    return b && (b[0] > -6 ? 1 : 0);
+    const steps = this.steps(), goat = this.models.find(m => m.model === 'goat');
+    const b = goat && steps.find(b => Math.abs(b[1] - goat.y - 1.1) < 0.01);
+    return b && (b[0] > goat.x ? 1 : 0);
   }
-  // The local step models as [x, y]. Pad 1 is at x = -6.
+  // The local step models as [x, y], fixed in the world.
   steps() { this.frame(); return this.models.filter(m => m.model.startsWith('step')).map(m => [m.x, m.y]); }
   shown() { const t = this.frame().find(t => /^\d+$/.test(t)); return t === undefined ? undefined : +t; }
 }
@@ -158,7 +160,8 @@ test('F keeps direction, C turns, and the screen follows the server under lag', 
     g.step(lag * 2 + 2);
     assert.equal(p.view.step, 120, `server at lag ${lag}`); assert.equal(p.view.phase, 'climb');
     assert.match(p.suffix, /120 steps/); assert.equal(g.blocked, true);
-    assert.equal(p.reset, 'pad1'); assert.equal(p.resets, 1, 'placed on the pad once'); assert.equal(p.pushes, 120, 'a hop for every jump');
+    assert.equal(p.reset, 'pad1'); assert.equal(p.resets, 1, 'placed on the pad once'); const goat = p.client.models.find(m => m.model === 'goat');
+    assert.ok(Math.abs(goat.y - (1.66 + 120 * 1.1)) < 0.01, 'the climber is 120 steps up'); assert.ok(Math.abs(goat.x - (-6 + p.view.col * 1.2)) < 0.01); assert.equal(p.client.hidden, true);
     assert.equal(p.client.sounds.filter(s => s !== 'start').length, 120); assert.ok(p.client.sounds.includes('jump'));
   }
 });
@@ -344,7 +347,10 @@ test('package and client stay inside the documented limits', () => {
   const map = json('maps/summit.json');
   assert.equal(map.player_spawns.length, world.max_players);
   for (const s of map.player_spawns) assert.ok(s.every(v => Math.abs(v) < map.field_limit));
-  const known = ['field_limit', 'ground_color', 'environment', 'sky_color', 'horizon_color', 'player_spawns', 'locations', 'decorations'];
+  const known = ['field_limit', 'ground_color', 'environment', 'sky_color', 'horizon_color', 'player_spawns', 'locations', 'decorations', 'terrain', 'scenery'];
+  for (const [x, z] of [...map.player_spawns, ...Object.values(map.locations), [12, 2], [-12, 2], [-12, -12]]) assert.equal(height(x, z), GROUND);
+  assert.match(read('scripts/shared/rules.luau'), new RegExp(`shared.GROUND = ${GROUND} `));
+  for (const s of map.scenery) assert.ok(world.files.includes(`models/${s.visual}.json`));
   assert.deepEqual(Object.keys(map).filter(k => !known.includes(k)), [], 'only fields the current guide lists');
   assert.deepEqual(Object.keys(map.locations), ['pad1', 'pad2', 'pad3', 'pad4']);
   console.log(`client: ${c.tokens} tokens, ${bytes(CLIENT.map(read).join(''))} bytes`);

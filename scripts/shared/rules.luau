@@ -5,3 +5,4 @@ shared.HANG = 1
 shared.FALL_BASE = 0.6
 shared.FALL_PER_STEP = 0.03
 shared.FALL_MAX = 3
+shared.GROUND = 1.5 -- height of the island, from tools/map.mjs

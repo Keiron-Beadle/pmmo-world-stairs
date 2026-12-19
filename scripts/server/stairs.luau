@@ -21,7 +21,6 @@ local COIN_ODDS = 8
 local GRACE = 0.2 -- seconds forgiven for network delay
 local SKIPS = 2 -- dropped key presses forgiven at once
 local BOARD_SIZE = 5
-local HOP = 6 -- upward speed of the hop on each jump
 
 -- The stairs change color on entering each zone: zone 3 uses models/step3.json,
 -- which repeats its trim color.
@@ -179,7 +178,7 @@ local function newRun(profile, pad)
     serial = serial + 1
     local run = {
         serial = serial, profile = profile, pad = pad, phase = "climb", step = 0, facing = 1,
-        bits = 0, coins = 0, recent = {0, 0, 0, 0, 0}, record = top[1] and top[1].score or 0,
+        bits = 0, coins = 0, col = 0, recent = {0, 0, 0, 0, 0}, record = top[1] and top[1].score or 0,
     }
     local bit = 1
     for i = 0, WINDOW - 1 do
@@ -202,8 +201,13 @@ local function fail(run)
     end
 end
 
+local function nextWay(bits)
+    return math.floor(bits / CURRENT) % 2
+end
+
 local function climb(run)
     run.step = run.step + 1
+    run.col = run.col + nextWay(run.bits) * 2 - 1
     run.bits = math.floor(run.bits / 2) + (random(2) - 1) * NEWEST
     run.coins = math.floor(run.coins / 2)
     if pickup(run.coins, NEWEST) then run.coins = run.coins + NEWEST end
@@ -215,10 +219,6 @@ local function climb(run)
         local gem = run.step % rules.gem_every == 0
         profile.money = math.min(1000000000, profile.money + (gem and rules.gem_value or rules.coin_value))
     end
-end
-
-local function nextWay(bits)
-    return math.floor(bits / CURRENT) % 2
 end
 
 -- The host drops key presses beyond five a second and never says so. The climber
@@ -271,10 +271,8 @@ hook.Add("Input", "Stairs.keys", function(player, key, entity)
         runs[player.id] = nil
         save(player)
     elseif run.phase == "climb" then
-        local zone, step = run.zone, run.step
+        local zone = run.zone
         press(run, key)
-        -- A small real hop, skipped while they are still in the air from the last one.
-        if run.step > step and (player.y or 0) < 1.2 then player:push(0, HOP, 0) end
         if run.zone ~= zone then outbox[player.id] = "You reached " .. run.zone.name .. "!" end
     end
 end)
@@ -313,7 +311,7 @@ local function viewOf(profile, run)
         limit = run.phase == "fall" and 0 or limit(run),
         bits = run.bits, coins = run.coins, count = "" .. count,
         stats = stamina .. "      " .. wallet .. "      " .. record,
-        px = run.pad * 4 - 10, pz = -5,
+        px = run.pad * 4 - 10, pz = -5, col = run.col,
     }
 end
 
