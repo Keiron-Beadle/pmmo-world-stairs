@@ -380,9 +380,9 @@ test('the real character is frozen on each step, falls with the run, and is let 
   const g = new Game({ lag: 2 }); g.solid = true; const p = g.mount(g.join('Ana')), b = bot(p);
   for (let i = 0; i < 30; i++) { g.press(p, b.key(true)); g.step(15); }
   const yaw = p.at.yaw;
-  assert.equal(p.frozen, true); assert.ok(Math.abs(p.at.y - (1.5 + 1.06 + 30 * 1.1)) < 0.01); assert.ok(Math.abs(p.at.x - (-6 + p.view.col * 1.2)) < 0.01); assert.equal(p.at.z, -5);
+  assert.equal(p.frozen, true); assert.ok(Math.abs(p.at.y - (1.5 + 0.96 + 30 * 1.1)) < 0.01); assert.ok(Math.abs(p.at.x - (-6 + p.view.col * 1.2)) < 0.01); assert.equal(p.at.z, -5);
   assert.equal(Math.abs(yaw), 1.5708); assert.equal(yaw < 0, p.view.facing === 1);
   p.client.frame(); assert.equal(p.view.body, true); assert.equal(p.client.hidden, false); assert.ok(!p.client.models.some(m => m.model === 'goat'));
-  g.step(40); g.press(p, b.key(false)); g.step(HZ * 2); assert.ok(p.at.y < 30, 'falls with the count'); g.step(HZ * 3); assert.ok(Math.abs(p.at.y - 2.56) < 0.01, 'back on the first step');
+  g.step(40); g.press(p, b.key(false)); g.step(HZ * 2); assert.ok(p.at.y < 30, 'falls with the count'); g.step(HZ * 3); assert.ok(Math.abs(p.at.y - 2.46) < 0.01, 'back on the first step');
   g.press(p, 'X'); g.step(12); assert.equal(p.frozen, false); assert.equal(p.at.y, undefined); g.step(30); assert.equal(p.frozen, false);
 });

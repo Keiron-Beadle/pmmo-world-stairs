@@ -164,12 +164,11 @@ local function seat(player)
     local share = 1
     if run.phase == "fall" then share = math.max(0, math.min(1, (run.endsAt - now) / HZ / run.fall)) end
     local x = run.pad * 4 - 10 + run.col * shared.RUN * share
-    local y = shared.GROUND + 1.06 + math.ceil(run.step * share) * shared.RISE -- 0.9 from feet to centre
+    local y = shared.GROUND + 0.96 + math.ceil(run.step * share) * shared.RISE -- by eye: 1.06 left the feet floating
     local yaw = run.facing == 1 and -1.5708 or 1.5708 -- a quarter turn: right is east
-    if x ~= run.x or y ~= run.y or yaw ~= run.yaw then
-        run.x, run.y, run.yaw = x, y, yaw
-        run.profile.body = player:teleport({x = x, y = y, z = shared.PAD_Z}, yaw) == true
-    end
+    -- Sent every time, moved or not: the mouse still turns a frozen player, and
+    -- this turns them back.
+    run.profile.body = player:teleport({x = x, y = y, z = shared.PAD_Z}, yaw) == true
     player:timer("seat", 0.1)
 end
 hook.Add("Tick", "Stairs.seat", seat)
