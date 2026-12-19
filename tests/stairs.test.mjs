@@ -52,7 +52,7 @@ class Client {
     this.models = []; this.sounds = []; this.bursts = 0; this.fx = {};
     const scene = toTable({ model: (id, model, x, y, z, yaw) => { num(x, y, z, yaw); assert.ok(world.files.includes(`models/${model}.json`), `model ${model}`); this.models.push({ id, model, x, y }); }, burst: (x, y, z, c) => { num(x, y, z); color(c); this.bursts++; }, ...Object.fromEntries(['particles', 'light', 'trail', 'beam'].map(kind => [kind, (...a) => { if (kind === 'trail') assert.equal(typeof a.shift(), 'string'); const o = fromTable(a.pop()); color(o.color); num(o.size, o.lifetime); assert.ok(o.lifetime <= 2); for (const pt of a) { const q = fromTable(pt); num(q.x, q.y, q.z); } this.fx[kind] = (this.fx[kind] ?? 0) + 1; if (kind === 'particles') this.bursts++; }])), hidePlayers: () => { this.hidden = true; } });
     const audio = toTable({ play: clip => { assert.ok(world.files.includes(`audio/${clip}.wav`), `clip ${clip}`); this.sounds.push(clip); } });
-    const ui = toTable({ open: m => { this.menu = m; }, close: () => { this.menu = null; }, send }), net = toTable({ request: send });
+    const ui = toTable({ open: m => { this.menu = m; }, close: () => { this.menu = null; } }), net = toTable({ request: send }); // the live game rejects ui.send
     const shared = new Table(), globals = { shared, view: this.view, draw, ui, net, camera, input, table, ipairs, scene, audio, hook: this.hooks.table, math: toTable(math) };
     this.tokens = CLIENT.reduce((n, f) => n + run(read(f), globals, { client: true }), 0);
   }
@@ -239,18 +239,18 @@ test('mashing one key at full speed still gets nowhere', () => {
 
 test('coins, the shop and saving', () => {
   const g = new Game(), p = g.mount(g.join('Ana')), b = bot(p);
-  let expected = 0;
+  let expected = 0, gems = 0;
   for (let i = 1; i <= 300; i++) {
     const coin = Math.floor(p.view.coins / 32) % 2;
-    if (coin) expected += i % 5 === 0 ? 5 : 1;
+    if (coin) { if (i % 5 === 0) gems++; else expected++; }
     g.press(p, b.key(true)); g.step(20);
     assert.equal(coinsOf(p), expected);
   }
-  assert.ok(expected >= 20 && expected < 150, `${expected} coins in 300 steps`);
+  assert.ok(expected >= 15 && expected < 150, `${expected} coins in 300 steps`); assert.ok(gems >= 3, `${gems} gems`); assert.equal(+p.view.stats.match(/Gems  (\d+)/)[1], gems); assert.equal(p.view.gems, `GEMS  +${gems}`);
   assert.ok(p.client.frame().includes(`COINS  +${expected}`) || p.view.gain === `COINS  +${expected}`); assert.ok(p.client.sounds.includes('coin') && p.client.sounds.includes('gem') && p.client.bursts > 5);
   g.hooks.fire('MenuAction', g.api(p), 'stamina'); g.step(); assert.equal(levelOf(p), 1, 'no shopping mid-climb');
   g.press(p, 'X'); g.step(4);
-  assert.deepEqual(p.store, { money: expected, best: 300 });
+  assert.deepEqual(p.store, { money: expected, best: 300, gems });
   g.press(p, 'E', 'shop'); assert.equal(p.client.menu, 'shop');
   assert.ok(p.client.frame('DrawMenu', 'shop').some(t => /^stamina:Upgrade for 10 coins:true/.test(t)));
   p.client.hooks.fire('Click', 'shop', 'stamina'); g.step(2);
@@ -385,4 +385,21 @@ test('Space jumps and Shift turns', () => {
   const g = new Game({ lag: 2 }), p = g.mount(g.join('Ana')), b = bot(p);
   for (let i = 0; i < 20; i++) { g.press(p, b.key(true) === 'F' ? 'Space' : 'Shift'); g.step(15); }
   g.step(20); assert.equal(p.view.step, 20); assert.equal(p.view.phase, 'climb');
+});
+
+test('a halo costs gems and forgives about one mistake in four', () => {
+  const g = new Game({ lag: 2 }), p = g.join('Ana', { gems: 12 }); g.step(3);
+  g.hooks.fire('MenuAction', g.api(p), 'halo'); g.step(2); assert.equal(p.store.halo, 1); assert.equal(p.store.gems, 2); assert.equal(p.view.halo, true); assert.equal(p.view.haloOffer, 'Halo owned');
+  g.hooks.fire('MenuAction', g.api(p), 'halo'); g.step(2); assert.equal(p.store.gems, 2, 'bought once');
+  g.mount(p); let spared = 0, fell = 0;
+  for (let n = 0; n < 60; n++) {
+    const b = bot(p); for (let i = 0; i < 3; i++) { g.press(p, b.key(true)); g.step(15); }
+    g.step(20); const serial = p.view.run, at = p.view.step; assert.equal(at % 3, 0);
+    g.press(p, b.key(false)); g.step(30);
+    if (p.view.phase === 'fall') { fell++; g.step(5 * HZ); continue; }
+    spared++; g.step(40); assert.equal(p.view.step, at); assert.equal(p.view.run, serial); assert.equal(p.client.sounds.at(-1), 'save');
+    assert.ok(p.client.frame().includes('Second chance!')); g.step(10 * HZ); assert.equal(p.view.phase, 'climb', 'stamina waits after a rescue');
+  }
+  assert.ok(spared >= 5 && spared <= 30, `${spared} rescues in 60 mistakes`);
+  const none = new Game(), q = none.mount(none.join('Bo')), nb = bot(q); none.press(q, nb.key(true)); none.step(40); none.press(q, nb.key(false)); none.step(30); assert.equal(q.view.phase, 'fall', 'no halo, no rescue');
 });

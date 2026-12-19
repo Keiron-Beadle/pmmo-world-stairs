@@ -11,8 +11,12 @@ local rules = {
     stamina_base = 2, stamina_per_level = 0.3, stamina_ramp = 100, max_level = 20,
     -- Upgrading from a level costs cost_base + cost_per_level * (level - 1)
     cost_base = 10, cost_per_level = 5,
-    -- Pickups on every fifth step are purple gems. The client draws them that way too.
-    coin_value = 1, gem_value = 5, gem_every = 5,
+    -- Pickups on every fifth step are purple gems, a second currency. The client
+    -- draws them that way too.
+    coin_value = 1, gem_every = 5,
+    -- The halo costs halo_cost gems. One mistake in halo_odds is then forgiven:
+    -- the climber hovers for halo_hover seconds and is put back on their step.
+    halo_cost = 10, halo_odds = 4, halo_hover = 0.7,
     -- Keys 1 to 4 at a pad buy an elevator ride to lift_every steps times the key,
     -- for lift_cost coins times the key, once the climber's best has reached it.
     -- The ride starts and ends at lift_slow steps a second.
@@ -124,9 +128,9 @@ end
 local function load(player)
     local profile = profiles[player.id]
     if not profile then
-        profile = {name = nameOf(player), money = 0, level = 1, best = 0, saved = {}}
+        profile = {name = nameOf(player), money = 0, level = 1, best = 0, gems = 0, halo = 0, saved = {}}
         profiles[player.id] = profile
-        for _, key in ipairs({"money", "level", "best"}) do
+        for _, key in ipairs({"money", "level", "best", "gems", "halo"}) do
             profile[key] = player:read(key) or profile[key]
             profile.saved[key] = profile[key]
         end
@@ -136,7 +140,7 @@ end
 
 local function save(player)
     local profile = load(player)
-    for _, key in ipairs({"money", "level", "best"}) do
+    for _, key in ipairs({"money", "level", "best", "gems", "halo"}) do
         if profile[key] ~= profile.saved[key] then
             player:save(key, profile[key])
             profile.saved[key] = profile[key]
@@ -167,6 +171,12 @@ local function seat(player)
     if run.phase == "fall" then share = math.max(0, math.min(1, (run.endsAt - now) / HZ / run.fall)) end
     local x = run.pad * 4 - 10 + run.col * shared.RUN * share
     local y = shared.GROUND + 0.96 + math.ceil(run.step * share) * shared.RISE -- by eye: 1.06 left the feet floating
+    -- After a mistake they hang in the air on the wrong side, before the fall or
+    -- before a halo puts them back.
+    if run.hover and now < run.hover or run.phase == "fall" and share == 1 then
+        x = x - (math.floor(run.bits / 16) % 2 * 2 - 1) * shared.RUN * 0.6
+        y = y + 0.5
+    end
     local yaw = run.facing == 1 and -1.5708 or 1.5708 -- a quarter turn: right is east
     -- Each teleport jolts that player's camera, so send one only on a move.
     if x ~= run.x or y ~= run.y or yaw ~= run.yaw then
@@ -209,7 +219,7 @@ local function newRun(profile, pad)
     serial = serial + 1
     local run = {
         serial = serial, profile = profile, pad = pad, phase = "climb", step = 0, facing = 1,
-        bits = 0, coins = 0, col = 0, earned = 0, heard = now, record = top[1] and top[1].score or 0,
+        bits = 0, coins = 0, col = 0, earned = 0, gems = 0, try = 0, spared = 0, heard = now, record = top[1] and top[1].score or 0,
     }
     local bit = 1
     for i = 0, WINDOW - 1 do
@@ -248,10 +258,13 @@ local function climb(run, riding)
     local profile = run.profile
     profile.best = math.max(profile.best, run.step)
     if not riding and math.floor(run.coins / CURRENT) % 2 == 1 then
-        local gem = run.step % rules.gem_every == 0
-        local value = gem and rules.gem_value or rules.coin_value
-        profile.money = math.min(1000000000, profile.money + value)
-        run.earned = run.earned + value
+        if run.step % rules.gem_every == 0 then
+            profile.gems = math.min(1000000000, profile.gems + 1)
+            run.gems = run.gems + 1
+        else
+            profile.money = math.min(1000000000, profile.money + rules.coin_value)
+            run.earned = run.earned + rules.coin_value
+        end
     end
 end
 
@@ -331,24 +344,44 @@ hook.Add("Request", "Stairs.report", function(player, action, data)
     end
     run.heard = now
     if run.zone ~= zone then outbox[player.id] = "You reached " .. run.zone.name .. "!" end
-    if data.fail and jumps <= allowed then fail(run) end
+    -- Each mistake is numbered, so a repeated report of one is not judged twice.
+    local try = tonumber(data.try) or 0
+    if data.fail and jumps <= allowed and try > run.try then
+        run.try = try
+        if run.profile.halo == 1 and random(rules.halo_odds) == 1 then
+            run.spared = run.spared + 1
+            run.deadline = nil -- stamina waits for the next jump
+            run.hover = now + math.ceil(rules.halo_hover * HZ)
+        else
+            fail(run)
+        end
+    end
     seat(player)
 end)
 
-hook.Add("MenuAction", "Stairs.shop", function(player, action)
-    if action ~= "stamina" or runs[player.id] then return end
+-- Shop buttons arrive as a Request. MenuAction is how older builds sent them.
+local function shop(player, action)
+    if runs[player.id] then return end
     local profile = load(player)
+    if action == "halo" and profile.halo == 0 and profile.gems >= rules.halo_cost then
+        profile.gems = profile.gems - rules.halo_cost
+        profile.halo = 1
+        save(player)
+    end
+    if action ~= "stamina" then return end
     if not canUpgrade(profile) then return end
     profile.money = profile.money - upgradeCost(profile)
     profile.level = profile.level + 1
     save(player)
-end)
+end
+hook.Add("MenuAction", "Stairs.shop", shop)
+hook.Add("Request", "Stairs.shop", shop)
 
 -- Clients print every number with a decimal point, so anything shown as text is
 -- sent as text.
 local function viewOf(profile, run)
     local leader = top[1]
-    local wallet = "Coins  " .. profile.money .. "      Your best  " .. profile.best
+    local wallet = "Coins  " .. profile.money .. "    Gems  " .. profile.gems .. "    Your best  " .. profile.best
     local record = leader and "Record  " .. leader.score .. "  " .. leader.name or "No record yet"
     local stamina = "Stamina level " .. profile.level
     if not run then
@@ -356,7 +389,9 @@ local function viewOf(profile, run)
         local idle = {
             wallet = wallet, record = record, stamina = stamina,
             offer = full and "Fully upgraded" or "Upgrade for " .. upgradeCost(profile) .. " coins",
-            affordable = canUpgrade(profile),
+            affordable = canUpgrade(profile), halo = profile.halo == 1,
+            haloOffer = profile.halo == 1 and "Halo owned" or "Halo for " .. rules.halo_cost .. " gems",
+            haloOk = profile.halo == 0 and profile.gems >= rules.halo_cost,
         }
         for floor = 1, 4 do
             local goal = floor * rules.lift_every
@@ -377,7 +412,8 @@ local function viewOf(profile, run)
         bits = run.bits, coins = run.coins, count = "" .. count,
         stats = stamina .. "      " .. wallet .. "      " .. record,
         px = run.pad * 4 - 10, col = run.col, ride = run.phase == "ride",
-        gain = "COINS  +" .. run.earned, body = profile.body == true,
+        gain = "COINS  +" .. run.earned, gems = "GEMS  +" .. run.gems, body = profile.body == true,
+        halo = profile.halo == 1, spared = run.spared,
     }
 end
 

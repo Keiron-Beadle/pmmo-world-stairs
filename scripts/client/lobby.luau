@@ -10,12 +10,22 @@ hook.Add("Draw", "Stairs.stats", function()
     draw.text(28, 133, game.record, 14, "7be36b")
 end)
 
+-- The halo floats over the player's own head, in the lobby and on the stairs.
+-- It is a local model, so other players do not see it.
+hook.Add("Render", "Stairs.halo", function(dt)
+    local game = view.data
+    local me = view.player
+    if not game.halo or not me then return end
+    if game.run and not game.body then return end -- a goat is climbing in their place
+    scene.model("halo", "halo", me.x, me.y + 1.15, me.z, 0)
+end)
+
 hook.Add("Draw", "Stairs.prompt", function()
     local target = view.target
     if view.data.run or not target or target.distance > shared.REACH then return end
     local text = "[E]   Climb the stairs"
     if target.Shop then
-        text = "[E]   Upgrade stamina"
+        text = "[E]   Open the shop"
     elseif not target.Pad then
         return
     end
@@ -40,19 +50,23 @@ hook.Add("DrawMenu", "Stairs.shop", function(menu)
     if menu ~= "shop" then return end
     local game = view.data
     local x = view.width / 2 - 170
-    local y = view.height / 2 - 120
+    local y = view.height / 2 - 166
     draw.rect(0, 0, view.width, view.height, "07150fca")
-    draw.rect(x, y, 340, 240, ink)
+    draw.rect(x, y, 340, 332, ink)
     draw.text(x + 24, y + 42, game.stamina or "", 24, white)
     draw.text(x + 24, y + 70, "More time on every step.", 15, "a9b2bd")
     draw.text(x + 24, y + 98, game.wallet or "", 16, gold)
     draw.button("stamina", x + 24, y + 120, 292, 44, game.offer or "", "92e5ad", "16281f", game.affordable == true)
-    draw.button("close", x + 24, y + 176, 292, 40, "Close", "304b3a", "fff3d7", true)
+    draw.text(x + 24, y + 196, "Halo: a 1 in 4 chance to survive a mistake.", 15, "a9b2bd")
+    draw.button("halo", x + 24, y + 212, 292, 44, game.haloOffer or "", "d9b8ff", "16281f", game.haloOk == true)
+    draw.button("close", x + 24, y + 268, 292, 40, "Close", "304b3a", "fff3d7", true)
 end)
 
 hook.Add("Click", "Stairs.shop", function(menu, button)
     if menu ~= "shop" then return end
-    if button == "stamina" then ui.send("stamina") end
+    -- The game no longer has ui.send. net.request reaches the server's Request hook.
+    if button == "stamina" then net.request("stamina", {buy = 1}) end
+    if button == "halo" then net.request("halo", {buy = 1}) end
     if button == "close" then ui.close() end
 end)
 
@@ -70,6 +84,6 @@ hook.Add("DrawWorld", "Stairs.signs", function(entity)
     elseif entity.Shop then
         draw.billboard(3, 2)
         draw.rect(8, 8, 304, 80, ink)
-        draw.text(58, 58, "STAMINA SHOP", 28, gold)
+        draw.text(58, 58, "UPGRADE SHOP", 28, gold)
     end
 end)

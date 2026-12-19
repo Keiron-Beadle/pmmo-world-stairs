@@ -26,6 +26,11 @@ local gemmed = false -- the last pickup was a gem
 local flash = 1 -- time since the last jump began, for its effects
 local seen = 1 -- flash as of the last frame, to catch the moment a jump starts
 local shook = false
+local tries = 0 -- mistakes this run, so the server can tell a repeated report from a new one
+local wasFailed = false
+local spared = 0 -- halo rescues the server has granted this run
+local rescue = false -- a rescue is granted and waits for the hover to end
+local bless = 1 -- the second chance banner
 local riding = false
 local told = 0 -- seconds since the last report
 local pop = false -- a pickup burst is owed
@@ -121,6 +126,9 @@ hook.Add("Update", "Stairs.sync", function(dt)
             camY = 0
         end
         run = game.run
+        tries = 0
+        spared = game.spared
+        rescue = false
         reset = true
         held = true
         audio.play("start")
@@ -181,10 +189,31 @@ hook.Add("Update", "Stairs.sync", function(dt)
             audio.play("fail")
         end
     end
+    if failed and not wasFailed then tries = tries + 1 end
+    wasFailed = failed
+    -- A halo forgave this mistake: hover a moment, chime, and stand back on the
+    -- step with stamina waiting for the next jump.
+    bless = math.min(1, bless + dt * 0.7)
+    if game.spared ~= spared then
+        spared = game.spared
+        rescue = failed
+    end
+    if rescue and failTime >= 0.7 then
+        rescue = false
+        failed = false
+        wasFailed = false
+        held = true
+        step = game.step
+        facing = game.facing
+        left = game.limit
+        slide = 1
+        bless = 0
+        audio.play("save")
+    end
     -- Report until the server agrees. Requests share the five a second key limit.
-    if told >= 0.21 and not game.ride and game.limit ~= 0 and (step > game.step or failed) then
+    if told >= 0.21 and not rescue and not game.ride and game.limit ~= 0 and (step > game.step or failed) then
         told = 0
-        net.request("at", {run = run, step = step, fail = failed})
+        net.request("at", {run = run, step = step, fail = failed, try = tries})
     end
     drop = 0
     if failed then drop = math.max(0, failTime - shared.HANG) end
@@ -304,8 +333,9 @@ hook.Add("Draw", "Stairs.climb", function()
 
     if sparkle < 1 and not failed then
         draw.opacity(1 - sparkle * sparkle)
-        draw.text(cx - 97, h * 0.66 - sparkle * 30 + 3, game.gain, 34, "00000080")
-        draw.text(cx - 100, h * 0.66 - sparkle * 30, game.gain, 34, gemmed and "d38cff" or "ffe14a")
+        local gain = gemmed and game.gems or game.gain
+        draw.text(cx - 97, h * 0.66 - sparkle * 30 + 3, gain, 34, "00000080")
+        draw.text(cx - 100, h * 0.66 - sparkle * 30, gain, 34, gemmed and "d38cff" or "ffe14a")
         draw.opacity(1)
     end
 
@@ -323,6 +353,11 @@ hook.Add("Draw", "Stairs.climb", function()
     draw.rect(cx - 154, top + 82, 308, 18, "14102cb0")
     draw.rect(cx - 150, top + 86, 300 * share, 10, share < 0.35 and "ff5a4f" or "8df06a")
     draw.text(18, 134, game.stats, 16, "ffffff")
+    if bless < 1 then
+        draw.opacity(1 - bless * bless)
+        draw.text(cx - 118, h * 0.3, "Second chance!", 34, "ffe680")
+        draw.opacity(1)
+    end
     if drop > 0 then
         draw.text(cx - 52, h * 0.3, "Falling!", 30, "ff8a80")
     elseif game.ride then
