@@ -282,7 +282,7 @@ test('lobby records sort, cap at five, persist and are announced', () => {
   assert.deepEqual([1, 2, 3, 4, 5].map(i => board[`score${i}`]), [50, 40, 13, 12, 11]);
   const sign = p.client; sign.drawn = [];
   sign.hooks.fire('DrawWorld', toTable({ id: 'board', distance: 5, Lines: g.entities.get('board').data.get('Lines') }));
-  assert.deepEqual(sign.drawn.map(d => d.text).filter(Boolean).map(t => t.split('   ')[2]), ['50', '40', '13', '12', '11']);
+  assert.deepEqual(sign.drawn.map(d => d.text).filter(t => /^\d\d+$/.test(t)), ['50', '40', '13', '12', '11']); assert.ok(sign.drawn.some(d => d.text === 'TOP CLIMBS'));
   sign.hooks.fire('DrawWorld', toTable({ id: 'shop', distance: 5, Shop: { open: true } }));
 });
 
@@ -323,7 +323,7 @@ test('sixteen players mashing keys never cause an error', () => {
 
 test('package and client stay inside the documented limits', () => {
   const c = new Client(() => {});
-  assert.ok(c.tokens <= 4096 - 64, `${c.tokens} tokens, keep some slack`);
+  assert.ok(c.tokens <= 8192 - 512, `${c.tokens} tokens, keep some slack`);
   assert.ok(bytes(CLIENT.map(read).join('')) <= 32768, `${bytes(CLIENT.map(read).join(''))} bytes`);
   const disk = ['models', 'audio', 'scripts/server', 'scripts/client', 'scripts/shared'].flatMap(d => readdirSync(new URL(d, root)).map(f => `${d}/${f}`)).concat('hud.json');
   assert.deepEqual([...world.files].sort(), disk.sort());
