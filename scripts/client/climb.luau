@@ -22,8 +22,9 @@ local sparkle = 1
 local rush = 0
 local pop = false -- a pickup burst is owed
 
-local RUN = 0.95 -- metres between steps, sideways and up
-local RISE = 0.6
+-- Metres between steps, sideways and up. Two steps up must clear the climber's head.
+local RUN = 1.2
+local RISE = 1.1
 local TOP = 0.16 -- the step underfoot sits just over the pad
 -- One name for each step drawn beyond the current one, and for its pickup. The
 -- game shows at most 16 local models: 8 steps and up to 3 pickups.
@@ -135,7 +136,7 @@ hook.Add("Render", "Stairs.scene", function(dt)
     local game = view.data
     if not game.run then return end
     input.lock()
-    camera.set(game.px, 2.2, game.pz, 0, 0, 8, 0)
+    camera.set(game.px, 3.4, game.pz, 0, 0, 11, 0)
     if game.run ~= run then return end
 
     local z = game.pz
@@ -160,7 +161,7 @@ hook.Add("Render", "Stairs.scene", function(dt)
         half = math.floor(k / 2)
         scene.model(name, game.model, x, y, z, 0)
         if k > half * 2 then
-            scene.model(pickups[i], (i == gem or i == gem + 5) and "gem" or "coin", x, y + 0.55, z, clock * 3)
+            scene.model(pickups[i], (i == gem or i == gem + 5) and "gem" or "coin", x, y + 0.6, z, clock * 3)
         end
         k = half
     end

@@ -21,7 +21,7 @@ local COIN_ODDS = 8
 local GRACE = 0.2 -- seconds forgiven for network delay
 local SKIPS = 2 -- dropped key presses forgiven at once
 local BOARD_SIZE = 5
-local HOP = 3.5 -- upward speed of the hop on each jump
+local HOP = 6 -- upward speed of the hop on each jump
 
 -- The stairs change color on entering each zone: zone 3 uses models/step3.json,
 -- which repeats its trim color.
@@ -274,7 +274,7 @@ hook.Add("Input", "Stairs.keys", function(player, key, entity)
         local zone, step = run.zone, run.step
         press(run, key)
         -- A small real hop, skipped while they are still in the air from the last one.
-        if run.step > step and player.y < 1.2 then player:push(0, HOP, 0) end
+        if run.step > step and (player.y or 0) < 1.2 then player:push(0, HOP, 0) end
         if run.zone ~= zone then outbox[player.id] = "You reached " .. run.zone.name .. "!" end
     end
 end)

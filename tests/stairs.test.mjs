@@ -64,7 +64,7 @@ class Client {
   }
   // Direction of the next step as drawn, or undefined when no stairs are visible.
   next() {
-    const b = this.steps().find(b => Math.abs(b[1] - 0.76) < 0.01);
+    const b = this.steps().find(b => Math.abs(b[1] - 1.26) < 0.01);
     return b && (b[0] > -6 ? 1 : 0);
   }
   // The local step models as [x, y]. Pad 1 is at x = -6.
