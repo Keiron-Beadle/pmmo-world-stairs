@@ -66,7 +66,12 @@ hook.Add("Input", "Stairs.press", function(key, pressed)
     if key ~= "F" and key ~= "C" then return end
     if step - game.step > 3 then return end
     local path = math.floor(bits / 16)
-    if quiet < 0.19 then rush = 1 end -- the host drops presses beyond five a second
+    -- The host drops presses beyond five a second. Predicting one it drops
+    -- puts this screen a step ahead, and the next press then counts as a miss.
+    if quiet < 0.21 then
+        rush = 1
+        return
+    end
     quiet = 0
     if key == "C" then facing = 1 - facing end
     if path - math.floor(path / 2) * 2 == facing then
