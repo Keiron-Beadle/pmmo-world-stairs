@@ -213,6 +213,7 @@ local function newRun(profile, pad)
         if i > BEHIND + 4 and pickup(run.coins, bit) then run.coins = run.coins + bit end
         bit = bit * 2
     end
+    run.facing = math.floor(run.bits / CURRENT) % 2 -- start out facing the first step
     paint(run)
     return run
 end
