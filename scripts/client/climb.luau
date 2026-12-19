@@ -27,7 +27,6 @@ local flash = 1 -- the beam on the step just left
 local seen = 1 -- flash as of the last frame, to catch the moment a jump starts
 local shook = false
 local riding = false
-local rings = {"ring1", "ring2", "ring3", "ring4", "ring5", "ring6"}
 local told = 0 -- seconds since the last report
 local pop = false -- a pickup burst is owed
 local camX = 0
@@ -248,10 +247,6 @@ hook.Add("Render", "Stairs.scene", function(dt)
         y = camY
     end
     if not game.body then scene.model("climber", "goat", game.px + x, TOP + y, z, look) end
-    -- A ring of light bursts out of the climber and travels with it.
-    if flash < 0.6 and not failed then
-        scene.model("ring", rings[math.floor(flash * 10) + 1], game.px + x, TOP + y + 0.5, z, 0)
-    end
     if pop then
         pop = false
         scene.particles({x = game.px + x, y = TOP + y + 1, z = z}, {color = gemmed and "d38cff" or "ffd92e", size = 0.14, lifetime = 0.7, amount = 24, speed = 4})
@@ -259,8 +254,13 @@ hook.Add("Render", "Stairs.scene", function(dt)
     local fresh = flash < seen -- a jump began this frame
     local late = seen <= 0.2 and flash > 0.2 -- the beam follows a moment after
     seen = flash
-    if fresh then scene.light({x = game.px + x, y = TOP + y + 0.6, z = z}, {color = "8fc0ff", size = 5, lifetime = 0.25, energy = 2}) end
-    if game.ride then scene.trail("climber", {x = game.px + x, y = TOP + y + 0.5, z = z}, {color = "8fc0ff", size = 0.3, lifetime = 0.5}) end
+    -- A jump throws out a shell of sparks with no gravity, a flash of light, and
+    -- a streak that follows the climber through the hop.
+    if fresh then
+        scene.light({x = game.px + x, y = TOP + y + 0.6, z = z}, {color = "8fc0ff", size = 5, lifetime = 0.25, energy = 2})
+        scene.particles({x = game.px + x, y = TOP + y + 0.6, z = z}, {color = "b8d4ff", size = 0.08, lifetime = 0.3, amount = 28, speed = 3.5, gravity = 0})
+    end
+    if game.ride or slide < 1 then scene.trail("climber", {x = game.px + x, y = TOP + y + 0.5, z = z}, {color = "8fc0ff", size = 0.3, lifetime = 0.5}) end
     if failed and not shook then camera.shake(0.3, 0.35) end
     shook = failed
     camera.set(game.px + camX, TOP + camY + 2.2, z, 0, 0, 8.5, 0)

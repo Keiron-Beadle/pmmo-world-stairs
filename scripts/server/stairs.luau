@@ -162,16 +162,15 @@ hook.Add("Tick", "Stairs.save", save)
 local function seat(player)
     local run = runs[player.id]
     if not run then return end
-    player:freeze(true)
+    player:freeze(true, true) -- hold position and facing, so the mouse cannot turn them
     local share = 1
     if run.phase == "fall" then share = math.max(0, math.min(1, (run.endsAt - now) / HZ / run.fall)) end
     local x = run.pad * 4 - 10 + run.col * shared.RUN * share
     local y = shared.GROUND + 0.96 + math.ceil(run.step * share) * shared.RISE -- by eye: 1.06 left the feet floating
     local yaw = run.facing == 1 and -1.5708 or 1.5708 -- a quarter turn: right is east
-    -- Each teleport jolts that player's camera, so send one only on a move, plus
-    -- once a second to undo the mouse turning a frozen player.
-    if x ~= run.x or y ~= run.y or yaw ~= run.yaw or now - run.sat >= HZ then
-        run.x, run.y, run.yaw, run.sat = x, y, yaw, now
+    -- Each teleport jolts that player's camera, so send one only on a move.
+    if x ~= run.x or y ~= run.y or yaw ~= run.yaw then
+        run.x, run.y, run.yaw = x, y, yaw
         run.profile.body = player:teleport({x = x, y = y, z = shared.PAD_Z}, yaw) == true
     end
     player:timer("seat", 0.1)
