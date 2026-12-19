@@ -254,10 +254,12 @@ hook.Add("Draw", "Stairs.climb", function()
     if step >= 1000 then wide = 64 end
     local share = 1
     if not held and not failed then share = math.clamp(left / game.limit, 0, 1) end
-    draw.text(cx - wide + 3, 69, game.count, 58, "00000050")
-    draw.text(cx - wide, 66, game.count, 58, "ffffff")
-    draw.rect(cx - 154, 82, 308, 18, "14102cb0")
-    draw.rect(cx - 150, 86, 300 * share, 10, share < 0.35 and "ff5a4f" or "8df06a")
+    local top = 0 -- narrow screens have the game's own panels along the top
+    if w < 760 then top = 68 end
+    draw.text(cx - wide + 3, top + 69, game.count, 58, "00000050")
+    draw.text(cx - wide, top + 66, game.count, 58, "ffffff")
+    draw.rect(cx - 154, top + 82, 308, 18, "14102cb0")
+    draw.rect(cx - 150, top + 86, 300 * share, 10, share < 0.35 and "ff5a4f" or "8df06a")
     draw.text(18, 134, game.stats, 16, "ffffff")
     if drop > 0 then
         draw.text(cx - 52, h * 0.3, "Falling!", 30, "ff8a80")

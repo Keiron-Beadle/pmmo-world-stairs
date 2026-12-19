@@ -347,7 +347,7 @@ test('package and client stay inside the documented limits', () => {
   const map = json('maps/summit.json');
   assert.equal(map.player_spawns.length, world.max_players);
   for (const s of map.player_spawns) assert.ok(s.every(v => Math.abs(v) < map.field_limit));
-  const known = ['field_limit', 'ground_color', 'environment', 'sky_color', 'horizon_color', 'player_spawns', 'locations', 'decorations', 'terrain', 'scenery'];
+  const known = ['field_limit', 'ground_color', 'environment', 'sky_color', 'horizon_color', 'player_spawns', 'locations', 'decorations', 'terrain', 'scenery', 'portals'];
   for (const [x, z] of [...map.player_spawns, ...Object.values(map.locations), [12, 2], [-12, 2], [-12, -12]]) assert.equal(height(x, z), GROUND);
   assert.match(read('scripts/shared/rules.luau'), new RegExp(`shared.GROUND = ${GROUND} `));
   for (const s of map.scenery) assert.ok(world.files.includes(`models/${s.visual}.json`));
