@@ -21,8 +21,10 @@ local COIN_ODDS = 8
 local GRACE = 0.2 -- seconds forgiven for network delay
 local SKIPS = 2 -- dropped key presses forgiven at once
 local BOARD_SIZE = 5
+local HOP = 3.5 -- upward speed of the hop on each jump
 
--- The stairs change color on entering each zone.
+-- The stairs change color on entering each zone: zone 3 uses models/step3.json,
+-- which repeats its trim color.
 local zones = {
     {from = 0, trim = "a6e86a", name = "The Meadow"},
     {from = 100, trim = "ffd27a", name = "Above the Meadow"},
@@ -71,16 +73,13 @@ end
 hook.Add("Start", "Stairs.setup", function()
     seed = math.floor(ecs.now()) % 2147483646 + 1
     for i = 1, 4 do
-        local pad = place("pad" .. i, "pad", i * 4 - 10, -5, 0, 1.8, 1.3)
-        pad:set("Pad", {number = i})
-        -- Each client draws its own stairs on two panels above its pad.
-        pad:set("Stage", {pad = i, row = 0})
-        local high = ecs.find("high" .. i) or ecs.spawn("high" .. i)
-        high:set("Position", {x = i * 4 - 10, z = -5})
-        high:set("Stage", {pad = i, row = 1})
+        place("pad" .. i, "pad", i * 4 - 10, -5, 0, 1.8, 1.3):set("Pad", {number = i})
     end
     -- An earlier version left these behind in world storage.
     for _, rail in ipairs(ecs.query({"Rail"})) do rail:despawn() end
+    for _, stage in ipairs(ecs.query({"Stage"})) do
+        if stage:has("Pad") then stage:remove("Stage") else stage:despawn() end
+    end
     place("shop", "shop", 12, 2, 0, 2.4, 2.4):set("Shop", {open = true})
     local saved = place("board", "board", -12, 2, 0, 4.4, 2.4):get("Board")
     if not saved then return end
@@ -141,12 +140,14 @@ local function save(player)
     if profile.best > 0 then submit(profile.name, profile.best) end
 end
 
-hook.Add("Join", "Stairs.load", function(player)
-    -- Join repeats when a signed-in profile is restored. Start over from what it
-    -- holds, or a guest's empty wallet could be saved on top of it.
+-- A signed-in profile arrives after the player joins. Start over from what it
+-- holds, or a guest's empty wallet could be saved on top of it.
+local function restore(player)
     runs[player.id], profiles[player.id] = nil, nil
     load(player)
-end)
+end
+hook.Add("Join", "Stairs.load", restore)
+hook.Add("ProfileReady", "Stairs.load", restore)
 hook.Add("Tick", "Stairs.save", save)
 
 local function limit(run)
@@ -169,8 +170,8 @@ local function pickup(coins, newest)
 end
 
 local function paint(run)
-    for _, zone in ipairs(zones) do
-        if run.step >= zone.from then run.zone = zone end
+    for i, zone in ipairs(zones) do
+        if run.step >= zone.from then run.zone, run.model = zone, "step" .. i end
     end
 end
 
@@ -270,8 +271,10 @@ hook.Add("Input", "Stairs.keys", function(player, key, entity)
         runs[player.id] = nil
         save(player)
     elseif run.phase == "climb" then
-        local zone = run.zone
+        local zone, step = run.zone, run.step
         press(run, key)
+        -- A small real hop, skipped while they are still in the air from the last one.
+        if run.step > step and player.y < 1.2 then player:push(0, HOP, 0) end
         if run.zone ~= zone then outbox[player.id] = "You reached " .. run.zone.name .. "!" end
     end
 end)
@@ -306,11 +309,11 @@ local function viewOf(profile, run)
         count = math.ceil(run.step * share)
     end
     return {
-        run = run.serial, step = run.step, facing = run.facing, trim = run.zone.trim,
+        run = run.serial, step = run.step, facing = run.facing, model = run.model,
         limit = run.phase == "fall" and 0 or limit(run),
         bits = run.bits, coins = run.coins, count = "" .. count,
         stats = stamina .. "      " .. wallet .. "      " .. record,
-        pad = run.pad, px = run.pad * 4 - 10, pz = -5,
+        px = run.pad * 4 - 10, pz = -5,
     }
 end
 

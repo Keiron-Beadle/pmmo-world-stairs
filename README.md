@@ -1,6 +1,6 @@
 # Infinite Stairs
 
-An endless stair climb with your own character, seen from behind, for [Project MMO](https://brickwall.dev/mmo/), up to 16 players. Inspired by the Stairs custom game in Overwatch.
+An endless stair climb with your own character, on steps only you can see, for [Project MMO](https://brickwall.dev/mmo/), up to 16 players. Inspired by the Stairs custom game in Overwatch.
 
 - Press **E** at a glowing pad to start.
 - **F** jumps up the way you are facing. **C** turns you around and jumps. **X** gets you off.

@@ -1,8 +1,9 @@
--- The climb. Your own character stands on a pad with the camera behind them, and
--- the stairs are world panels that slide down past them. Key presses move this
--- local copy at once and the server confirms them a moment later. If the two
--- disagree, the server wins. Client scripts have no remainder operator, so
--- n - floor(n / 2) * 2 reads the lowest bit.
+-- The climb. Your own character stands on a pad with the camera behind them and
+-- hops on the spot. The stairs are models that only this client places, and they
+-- slide down past the climber. Key presses move this local copy at once and the
+-- server confirms them a moment later. If the two disagree, the server wins.
+-- Client scripts have no remainder operator, so n - floor(n / 2) * 2 reads the
+-- lowest bit.
 local run = 0
 local step = 0
 local facing = 1
@@ -15,21 +16,33 @@ local bits = 0 -- the server's window, moved up to our own step
 local coins = 0
 
 -- Animation only.
+local clock = 0
 local slide = 1
 local sparkle = 1
 local rush = 0
+local pop = false -- a pickup burst is owed
 
--- Panels are 320 pixels across 8 metres, so 40 pixels is a metre.
-local RUN = 36
-local RISE = 24
-local ahead = {} -- one entry for each step drawn beyond the current one
-table.insert(ahead, 1)
-table.insert(ahead, 2)
-table.insert(ahead, 3)
-table.insert(ahead, 4)
-table.insert(ahead, 5)
-table.insert(ahead, 6)
-table.insert(ahead, 7)
+local RUN = 0.95 -- metres between steps, sideways and up
+local RISE = 0.6
+local TOP = 0.16 -- the step underfoot sits just over the pad
+-- One name for each step drawn beyond the current one, and for its pickup. The
+-- game shows at most 16 local models: 8 steps and up to 3 pickups.
+local ahead = {}
+local pickups = {}
+table.insert(ahead, "step1")
+table.insert(ahead, "step2")
+table.insert(ahead, "step3")
+table.insert(ahead, "step4")
+table.insert(ahead, "step5")
+table.insert(ahead, "step6")
+table.insert(ahead, "step7")
+table.insert(pickups, "pickup1")
+table.insert(pickups, "pickup2")
+table.insert(pickups, "pickup3")
+table.insert(pickups, "pickup4")
+table.insert(pickups, "pickup5")
+table.insert(pickups, "pickup6")
+table.insert(pickups, "pickup7")
 
 hook.Add("Input", "Stairs.press", function(key, pressed)
     local game = view.data
@@ -47,10 +60,17 @@ hook.Add("Input", "Stairs.press", function(key, pressed)
         slide = 0
         left = game.limit
         local here = math.floor(coins / 16)
-        if here > math.floor(here / 2) * 2 then sparkle = 0 end
+        if here > math.floor(here / 2) * 2 then
+            sparkle = 0
+            pop = true
+            audio.play(step == math.floor(step / 5) * 5 and "gem" or "coin")
+        else
+            audio.play("jump")
+        end
     else
         failed = true
         failTime = 0
+        audio.play("fail")
     end
 end)
 
@@ -60,6 +80,7 @@ hook.Add("Update", "Stairs.sync", function(dt)
         run = 0
         return
     end
+    clock = clock + dt
     quiet = quiet + dt
     failTime = failTime + dt
     slide = math.min(1, slide + dt * 8)
@@ -70,10 +91,12 @@ hook.Add("Update", "Stairs.sync", function(dt)
     if game.run ~= run then
         run = game.run
         reset = true
+        audio.play("start")
     elseif game.limit == 0 then -- falling
         if not failed then
             failed = true
             failTime = 0
+            audio.play("fail")
         end
         step = game.step
         facing = game.facing
@@ -108,43 +131,36 @@ hook.Add("Update", "Stairs.sync", function(dt)
     coins = math.floor(game.coins / skip)
 end)
 
--- The camera sits behind the climber and dips on each jump, which reads as a hop.
-hook.Add("Render", "Stairs.camera", function(dt)
+hook.Add("Render", "Stairs.scene", function(dt)
     local game = view.data
     if not game.run then return end
     input.lock()
-    camera.set(game.px, 2.2 - slide * (1 - slide) * 0.8, game.pz, 0, 0, 8, 0)
-end)
+    camera.set(game.px, 2.2, game.pz, 0, 0, 8, 0)
+    if game.run ~= run then return end
 
--- Each pad has a low and a high panel. Only your own pad's panels show your stairs.
-hook.Add("DrawWorld", "Stairs.steps", function(entity)
-    local stage = entity.Stage
-    local game = view.data
-    if not stage or not game.run or game.run ~= run or stage.pad ~= game.pad or drop > 0 then return end
-    draw.billboard(0.7 + stage.row * 2.4, 8)
-    local trim = game.trim
+    local z = game.pz
+    if pop then
+        pop = false
+        scene.burst(game.px, 1.4, z, "ffd92e")
+    end
     local q = math.floor(bits / 16)
     local k = math.floor(coins / 32)
     local came = (math.floor(bits / 8) - q * 2) * 2 - 1
     local gem = (math.floor(step / 5) + 1) * 5 - step -- steps up to the next gem spot
     local ease = (1 - slide) * (1 - slide)
-    local x = 160 + ease * came * RUN
-    local y = 76 + stage.row * 96 - ease * RISE -- the climber's feet
-    if failed then x = x + math.sin(failTime * 40) * 3 end
-    draw.rect(x - 17, y, 34, 8, trim)
-    draw.rect(x - 17, y, 34, 3, "ffffff")
-    for i, _ in ipairs(ahead) do
+    local x = game.px + ease * came * RUN
+    local y = TOP + ease * RISE - drop * drop * 14 -- the stairs drop away on a fall
+    if failed then x = x + math.sin(failTime * 40) * 0.05 end
+    scene.model("step0", game.model, x, y, z, 0)
+    for i, name in ipairs(ahead) do
         local half = math.floor(q / 2)
         x = x + ((q - half * 2) * 2 - 1) * RUN
-        y = y - RISE
+        y = y + RISE
         q = half
         half = math.floor(k / 2)
-        if y > -8 and y < 96 then
-            draw.rect(x - 15, y, 30, 7, trim)
-            draw.rect(x - 15, y + 3, 30, 4, "00000058")
-            if k > half * 2 then
-                draw.circle(x, y - 10, 6, (i == gem or i == gem + 5) and "f07cff" or "ffd92e")
-            end
+        scene.model(name, game.model, x, y, z, 0)
+        if k > half * 2 then
+            scene.model(pickups[i], (i == gem or i == gem + 5) and "gem" or "coin", x, y + 0.55, z, clock * 3)
         end
         k = half
     end
