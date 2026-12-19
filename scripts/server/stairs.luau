@@ -182,7 +182,7 @@ local function newRun(profile, pad)
     serial = serial + 1
     local run = {
         serial = serial, profile = profile, pad = pad, phase = "climb", step = 0, facing = 1,
-        bits = 0, coins = 0, col = 0, recent = {0, 0, 0, 0, 0}, record = top[1] and top[1].score or 0,
+        bits = 0, coins = 0, col = 0, earned = 0, recent = {0, 0, 0, 0, 0}, record = top[1] and top[1].score or 0,
     }
     local bit = 1
     for i = 0, WINDOW - 1 do
@@ -221,7 +221,9 @@ local function climb(run, riding)
     profile.best = math.max(profile.best, run.step)
     if not riding and math.floor(run.coins / CURRENT) % 2 == 1 then
         local gem = run.step % rules.gem_every == 0
-        profile.money = math.min(1000000000, profile.money + (gem and rules.gem_value or rules.coin_value))
+        local value = gem and rules.gem_value or rules.coin_value
+        profile.money = math.min(1000000000, profile.money + value)
+        run.earned = run.earned + value
     end
 end
 
@@ -356,6 +358,7 @@ local function viewOf(profile, run)
         bits = run.bits, coins = run.coins, count = "" .. count,
         stats = stamina .. "      " .. wallet .. "      " .. record,
         px = run.pad * 4 - 10, col = run.col, ride = run.phase == "ride",
+        gain = "COINS  +" .. run.earned,
     }
 end
 

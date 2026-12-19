@@ -22,6 +22,8 @@ local held = true -- stamina waits for the first jump, from the pad or off an el
 local clock = 0
 local slide = 1
 local sparkle = 1
+local gemmed = false -- the last pickup was a gem
+local flash = 1 -- the beam on the step just left
 local rush = 0
 local pop = false -- a pickup burst is owed
 local camX = 0
@@ -71,13 +73,15 @@ hook.Add("Input", "Stairs.press", function(key, pressed)
         bits = math.floor(bits / 2)
         coins = math.floor(coins / 2)
         slide = 0
+        flash = 0
         held = false
         left = game.limit
         local here = math.floor(coins / 16)
         if here > math.floor(here / 2) * 2 then
             sparkle = 0
             pop = true
-            audio.play(step == math.floor(step / 5) * 5 and "gem" or "coin")
+            gemmed = step == math.floor(step / 5) * 5
+            audio.play(gemmed and "gem" or "coin")
         else
             audio.play("jump")
         end
@@ -98,7 +102,8 @@ hook.Add("Update", "Stairs.sync", function(dt)
     quiet = quiet + dt
     failTime = failTime + dt
     slide = math.min(1, slide + dt * 7)
-    sparkle = math.min(1, sparkle + dt * 1.6)
+    sparkle = math.min(1, sparkle + dt * 1.1)
+    flash = math.min(1, flash + dt * 2.5)
     rush = math.max(0, rush - dt * 2)
 
     local reset = false
@@ -209,6 +214,8 @@ hook.Add("Render", "Stairs.scene", function(dt)
     scene.model("step0", game.model, x, y, z, 0)
     if step >= 1 then
         scene.model("back1", game.model, x - came * RUN, y - RISE, z, 0)
+        -- A beam of light on the step just left, thinning as it fades.
+        if flash < 1 then scene.model("beam", flash < 0.5 and "beam" or "beam2", x - came * RUN, y - RISE, z, 0) end
     end
     if step >= 2 then
         local older = math.floor(bits / 4)
@@ -236,7 +243,8 @@ hook.Add("Draw", "Stairs.climb", function()
     local cx = w / 2
 
     if sparkle < 1 and not failed then
-        draw.text(cx - 34, h * 0.5 - sparkle * 40, "+ coins", 22, "ffe14a")
+        draw.text(cx - 97, h * 0.66 - sparkle * 30 + 3, game.gain, 34, "00000080")
+        draw.text(cx - 100, h * 0.66 - sparkle * 30, game.gain, 34, gemmed and "d38cff" or "ffe14a")
     end
 
     -- Step count, stamina and help.

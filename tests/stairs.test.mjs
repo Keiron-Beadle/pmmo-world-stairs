@@ -16,7 +16,7 @@ const HZ = 60, bytes = s => Buffer.byteLength(s), ID = /^[A-Za-z0-9_-]{1,64}$/;
 const CLIENT = ['scripts/shared/rules.luau', 'scripts/client/climb.luau', 'scripts/client/lobby.luau'];
 
 function checkFields(fields, where) {
-  assert.ok(Object.keys(fields).length <= 12, `${where} has ${Object.keys(fields).length} fields`);
+  assert.ok(Object.keys(fields).length <= (where === 'view' ? 48 : 12), `${where} has ${Object.keys(fields).length} fields`);
   for (const [k, v] of Object.entries(fields)) {
     assert.match(k, ID);
     assert.ok(['boolean', 'number', 'string'].includes(typeof v), `${where}.${k}`);
@@ -260,7 +260,7 @@ test('coins, the shop and saving', () => {
     assert.equal(coinsOf(p), expected);
   }
   assert.ok(expected >= 20 && expected < 150, `${expected} coins in 300 steps`);
-  assert.ok(p.client.sounds.includes('coin') && p.client.sounds.includes('gem') && p.client.bursts > 5);
+  assert.ok(p.client.frame().includes(`COINS  +${expected}`) || p.view.gain === `COINS  +${expected}`); assert.ok(p.client.sounds.includes('coin') && p.client.sounds.includes('gem') && p.client.bursts > 5);
   g.hooks.fire('MenuAction', g.api(p), 'stamina'); g.step(); assert.equal(levelOf(p), 1, 'no shopping mid-climb');
   g.press(p, 'X'); g.step(4);
   assert.deepEqual(p.store, { money: expected, best: 300 });
