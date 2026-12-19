@@ -215,7 +215,7 @@ hook.Add("Render", "Stairs.scene", function(dt)
     if not game.body then scene.hidePlayers() end
     local z = shared.PAD_Z
     if game.run ~= run then
-        camera.set(game.px, TOP + 2.6, z, 0, 0, 11, 0)
+        camera.set(game.px, TOP + 2.2, z, 0, 0, 8.5, 0)
         return
     end
 
@@ -263,7 +263,7 @@ hook.Add("Render", "Stairs.scene", function(dt)
     if game.ride then scene.trail("climber", {x = game.px + x, y = TOP + y + 0.5, z = z}, {color = "8fc0ff", size = 0.3, lifetime = 0.5}) end
     if failed and not shook then camera.shake(0.3, 0.35) end
     shook = failed
-    camera.set(game.px + camX, TOP + camY + 2.6, z, 0, 0, 11, 0)
+    camera.set(game.px + camX, TOP + camY + 2.2, z, 0, 0, 8.5, 0)
     if drop > 0 then return end
 
     -- The step underfoot, two behind it and seven ahead.
