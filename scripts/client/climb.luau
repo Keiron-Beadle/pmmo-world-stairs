@@ -274,10 +274,11 @@ hook.Add("Render", "Stairs.scene", function(dt)
     if step >= 1 then
         scene.model("back1", game.model, x - came * RUN, y - RISE, z, 0)
         -- Sparks on the step just left, then a beam of light that fades by itself.
+        -- It is short-lived so a fast climb shows one or two beams, not a row of them.
         local bx = x - came * RUN
         local by = y - RISE
         if fresh then scene.particles({x = bx, y = by + 0.3, z = z}, {color = "6fa8ff", size = 0.12, lifetime = 0.5, amount = 14, speed = 2.5}) end
-        if late then scene.beam({x = bx, y = by, z = z}, {x = bx, y = by + 7, z = z}, {color = "6fa8ff", size = 0.22, lifetime = 0.45}) end
+        if late then scene.beam({x = bx, y = by, z = z}, {x = bx, y = by + 5, z = z}, {color = "6fa8ff", size = 0.18, lifetime = 0.2}) end
     end
     if step >= 2 then
         local older = math.floor(bits / 4)
