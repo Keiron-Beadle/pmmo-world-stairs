@@ -332,9 +332,9 @@ hook.Add("Input", "Stairs.keys", function(player, key, entity)
 end)
 
 -- A climber's screen says which step it has reached, and whether it then fell.
-hook.Add("Request", "Stairs.report", function(player, action, data)
+local function report(player, data)
     local run = runs[player.id]
-    if action ~= "at" or not run or run.phase ~= "climb" or data.run ~= run.serial then return end
+    if not run or run.phase ~= "climb" or data.run ~= run.serial then return end
     local jumps = math.floor((tonumber(data.step) or 0) - run.step)
     local allowed = 2 + math.floor((now - run.heard) / HZ * PACE)
     local zone = run.zone
@@ -357,9 +357,14 @@ hook.Add("Request", "Stairs.report", function(player, action, data)
         end
     end
     seat(player)
+end
+-- Named messages allow 30 a second. Request is the slower fallback for a game
+-- build without them.
+net.receive("at", report)
+hook.Add("Request", "Stairs.report", function(player, action, data)
+    if action == "at" then report(player, data) end
 end)
 
--- Shop buttons arrive as a Request. MenuAction is how older builds sent them.
 local function shop(player, action)
     if runs[player.id] then return end
     local profile = load(player)
@@ -374,7 +379,8 @@ local function shop(player, action)
     profile.level = profile.level + 1
     save(player)
 end
-hook.Add("MenuAction", "Stairs.shop", shop)
+net.receive("stamina", function(player) shop(player, "stamina") end)
+net.receive("halo", function(player) shop(player, "halo") end)
 hook.Add("Request", "Stairs.shop", shop)
 
 -- Clients print every number with a decimal point, so anything shown as text is

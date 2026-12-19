@@ -210,10 +210,11 @@ hook.Add("Update", "Stairs.sync", function(dt)
         bless = 0
         audio.play("save")
     end
-    -- Report until the server agrees. Requests share the five a second key limit.
-    if told >= 0.21 and not rescue and not game.ride and game.limit ~= 0 and (step > game.step or failed) then
+    -- Report each jump at once, and again until the server agrees. Named messages
+    -- allow 30 a second.
+    if told >= 0.05 and not rescue and not game.ride and game.limit ~= 0 and (step > game.step or failed) then
         told = 0
-        net.request("at", {run = run, step = step, fail = failed, try = tries})
+        net.send("at", {run = run, step = step, fail = failed, try = tries})
     end
     drop = 0
     if failed then drop = math.max(0, failTime - shared.HANG) end

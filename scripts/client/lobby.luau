@@ -64,9 +64,8 @@ end)
 
 hook.Add("Click", "Stairs.shop", function(menu, button)
     if menu ~= "shop" then return end
-    -- The game no longer has ui.send. net.request reaches the server's Request hook.
-    if button == "stamina" then net.request("stamina", {buy = 1}) end
-    if button == "halo" then net.request("halo", {buy = 1}) end
+    if button == "stamina" then net.send("stamina") end
+    if button == "halo" then net.send("halo") end
     if button == "close" then ui.close() end
 end)
 
