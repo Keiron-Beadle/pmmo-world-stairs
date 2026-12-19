@@ -153,6 +153,30 @@ hook.Add("Join", "Stairs.load", restore)
 hook.Add("ProfileReady", "Stairs.load", restore)
 hook.Add("Tick", "Stairs.save", save)
 
+-- Holds a climber's real character in the air on their current step. Teleports
+-- exist only inside player callbacks, so a short timer keeps this going through
+-- elevator rides and falls. If the game refuses the spot (too high, or past the
+-- edge of the field), profile.body goes false and the client draws a goat instead.
+local function seat(player)
+    local run = runs[player.id]
+    if not run then return end
+    player:freeze(true)
+    local share = 1
+    if run.phase == "fall" then share = math.max(0, math.min(1, (run.endsAt - now) / HZ / run.fall)) end
+    local x = run.pad * 4 - 10 + run.col * shared.RUN * share
+    local y = shared.GROUND + 1.06 + math.ceil(run.step * share) * shared.RISE -- 0.9 from feet to centre
+    local yaw = run.facing == 1 and -1.5708 or 1.5708 -- a quarter turn: right is east
+    if x ~= run.x or y ~= run.y or yaw ~= run.yaw then
+        run.x, run.y, run.yaw = x, y, yaw
+        run.profile.body = player:teleport({x = x, y = y, z = shared.PAD_Z}, yaw) == true
+    end
+    player:timer("seat", 0.1)
+end
+hook.Add("Tick", "Stairs.seat", seat)
+hook.Add("Timer", "Stairs.seat", function(player, id)
+    if id == "seat" then seat(player) end
+end)
+
 local function limit(run)
     local full = rules.stamina_base + rules.stamina_per_level * (run.profile.level - 1)
     return full / (1 + run.step / rules.stamina_ramp)
@@ -302,6 +326,7 @@ hook.Add("Input", "Stairs.keys", function(player, key, entity)
             run.place = true -- stand them on the pad, facing away from the camera
             if floor then run.phase, run.goal, run.rode = "ride", floor * rules.lift_every, 0 end
             runs[player.id] = run
+            seat(player)
         end
         return
     end
@@ -309,10 +334,13 @@ hook.Add("Input", "Stairs.keys", function(player, key, entity)
     if key == "X" then
         runs[player.id] = nil
         save(player)
+        player:freeze(false)
+        player:teleport({x = run.pad * 4 - 10, z = shared.PAD_Z + 2.5}) -- back to the ground
     elseif run.phase == "climb" then
         local zone = run.zone
         press(run, key)
         if run.zone ~= zone then outbox[player.id] = "You reached " .. run.zone.name .. "!" end
+        seat(player)
     end
 end)
 
@@ -358,7 +386,7 @@ local function viewOf(profile, run)
         bits = run.bits, coins = run.coins, count = "" .. count,
         stats = stamina .. "      " .. wallet .. "      " .. record,
         px = run.pad * 4 - 10, col = run.col, ride = run.phase == "ride",
-        gain = "COINS  +" .. run.earned,
+        gain = "COINS  +" .. run.earned, body = profile.body == true,
     }
 end
 

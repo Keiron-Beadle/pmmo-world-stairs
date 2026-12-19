@@ -32,9 +32,8 @@ local camX = 0
 local camY = 0
 local look = 0 -- the climber's yaw. Its model faces right at 0 and left at pi.
 
--- Metres between steps, sideways and up. Two steps up must clear the climber's head.
-local RUN = 1.2
-local RISE = 1.1
+local RUN = shared.RUN
+local RISE = shared.RISE
 local TOP = shared.GROUND + 0.16 -- the first step sits just over the pad
 -- One name for each step drawn beyond the current one, and for its pickup. The
 -- game shows at most 16 local models: 10 steps, up to 3 pickups and the climber.
@@ -183,7 +182,9 @@ end)
 hook.Add("Render", "Stairs.scene", function(dt)
     local game = view.data
     if not game.run then return end
-    scene.hidePlayers()
+    -- The server stands the real character on the steps when the game lets it.
+    -- Otherwise everyone is hidden and a goat climbs in its place.
+    if not game.body then scene.hidePlayers() end
     local z = shared.PAD_Z
     if game.run ~= run then
         camera.set(game.px, TOP + 2.6, z, 0, 0, 11, 0)
@@ -218,7 +219,7 @@ hook.Add("Render", "Stairs.scene", function(dt)
         x = camX
         y = camY
     end
-    scene.model("climber", "goat", game.px + x, TOP + y, z, look)
+    if not game.body then scene.model("climber", "goat", game.px + x, TOP + y, z, look) end
     -- A ring of light bursts out of the climber and travels with it.
     if flash < 0.6 and not game.ride and not failed then
         scene.model("ring", rings[math.floor(flash * 10) + 1], game.px + x, TOP + y + 0.5, z, 0)

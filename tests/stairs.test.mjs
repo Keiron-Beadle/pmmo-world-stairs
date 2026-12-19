@@ -99,7 +99,9 @@ class Game {
   api(p) {
     return toTable({
       id: p.id, name: p.name, y: 0.9, push: (_, x, y, z) => { assert.deepEqual([x, z], [0, 0]); assert.ok(y > 0 && y <= 60); p.pushes = (p.pushes ?? 0) + 1; },
-      read: (_, k) => p.store[k],
+      read: (_, k) => p.store[k], frozen: p.frozen,
+      freeze: (_, on = true) => { p.frozen = on; return true; }, timer: (_, id, s) => { assert.ok(s >= 0.05); p.timer = this.tick + Math.ceil(s * HZ); return true; },
+      teleport: (_, pos, yaw) => { const at = fromTable(pos); checkFields(at, 'pos'); p.at = { ...at, yaw }; return this.solid ? true : undefined; },
       save: (_, k, v) => { assert.ok(Number.isInteger(v) && Math.abs(v) < 2 ** 31, `${k}=${v}`); p.store[k] = v; p.writes++; },
     });
   }
@@ -128,6 +130,7 @@ class Game {
         this.later(() => p.client.view.set('data', toTable(s.view)));
       });
       due.forEach(([, fn]) => fn());
+      for (const p of this.players) if (p.timer === this.tick) { p.timer = 0; this.hooks.fire('Timer', this.api(p), 'seat'); }
       if (this.tick % HZ === 0) for (const p of this.players) this.hooks.fire('Tick', this.api(p), '');
       for (const p of this.players) p.count = p.client.shown();
     }
@@ -371,4 +374,15 @@ test('an elevator plays the stairs up to a floor the climber has reached and pai
   const b = bot(p); g.press(p, b.key(true)); g.step(3); assert.equal(p.view.step, 501);
   g.step(10 * HZ); assert.equal(p.view.step, 0, 'stamina ran out after the jump');
   const poor = g.join('Bo', { money: 99, best: 300 }); g.step(3); g.press(poor, '1', 'pad2'); g.step(3); assert.equal(poor.view.phase, 'idle'); assert.match(poor.notice, /100 coins/);
+});
+
+test('the real character is frozen on each step, falls with the run, and is let go on leaving', () => {
+  const g = new Game({ lag: 2 }); g.solid = true; const p = g.mount(g.join('Ana')), b = bot(p);
+  for (let i = 0; i < 30; i++) { g.press(p, b.key(true)); g.step(15); }
+  const yaw = p.at.yaw;
+  assert.equal(p.frozen, true); assert.ok(Math.abs(p.at.y - (1.5 + 1.06 + 30 * 1.1)) < 0.01); assert.ok(Math.abs(p.at.x - (-6 + p.view.col * 1.2)) < 0.01); assert.equal(p.at.z, -5);
+  assert.equal(Math.abs(yaw), 1.5708); assert.equal(yaw < 0, p.view.facing === 1);
+  p.client.frame(); assert.equal(p.view.body, true); assert.equal(p.client.hidden, false); assert.ok(!p.client.models.some(m => m.model === 'goat'));
+  g.step(40); g.press(p, b.key(false)); g.step(HZ * 2); assert.ok(p.at.y < 30, 'falls with the count'); g.step(HZ * 3); assert.ok(Math.abs(p.at.y - 2.56) < 0.01, 'back on the first step');
+  g.press(p, 'X'); g.step(12); assert.equal(p.frozen, false); assert.equal(p.at.y, undefined); g.step(30); assert.equal(p.frozen, false);
 });
