@@ -24,7 +24,8 @@ local slide = 1
 local sparkle = 1
 local gemmed = false -- the last pickup was a gem
 local flash = 1 -- the beam on the step just left
-local lit = 0 -- the step whose sparks have been shown
+local seen = 1 -- flash as of the last frame, to catch the moment a jump starts
+local shook = false
 local riding = false
 local rings = {"ring1", "ring2", "ring3", "ring4", "ring5", "ring6"}
 local told = 0 -- seconds since the last report
@@ -67,11 +68,13 @@ table.insert(leads, 8)
 hook.Add("Input", "Stairs.press", function(key, pressed)
     local game = view.data
     if not pressed or failed or not game.run or game.ride or game.limit == 0 or game.run ~= run then return end
-    if key ~= "F" and key ~= "C" then return end
+    -- Space jumps and Shift turns. F and C still work.
+    local turn = key == "C" or key == "Shift"
+    if not turn and key ~= "F" and key ~= "Space" then return end
     if step - game.step > 7 then return end -- the stairs are only known so far ahead
     local path = math.floor(bits / 16)
     quiet = 0
-    if key == "C" then facing = 1 - facing end
+    if turn then facing = 1 - facing end
     if path - math.floor(path / 2) * 2 == facing then
         step = step + 1
         col = col + facing * 2 - 1
@@ -251,8 +254,15 @@ hook.Add("Render", "Stairs.scene", function(dt)
     end
     if pop then
         pop = false
-        scene.burst(game.px + x, TOP + y + 1, z, "ffd92e")
+        scene.particles({x = game.px + x, y = TOP + y + 1, z = z}, {color = gemmed and "d38cff" or "ffd92e", size = 0.14, lifetime = 0.7, amount = 24, speed = 4})
     end
+    local fresh = flash < seen -- a jump began this frame
+    local late = seen <= 0.2 and flash > 0.2 -- the beam follows a moment after
+    seen = flash
+    if fresh then scene.light({x = game.px + x, y = TOP + y + 0.6, z = z}, {color = "8fc0ff", size = 5, lifetime = 0.25, energy = 2}) end
+    if game.ride then scene.trail("climber", {x = game.px + x, y = TOP + y + 0.5, z = z}, {color = "8fc0ff", size = 0.3, lifetime = 0.5}) end
+    if failed and not shook then camera.shake(0.3, 0.35) end
+    shook = failed
     camera.set(game.px + camX, TOP + camY + 2.6, z, 0, 0, 11, 0)
     if drop > 0 then return end
 
@@ -263,14 +273,11 @@ hook.Add("Render", "Stairs.scene", function(dt)
     scene.model("step0", game.model, x, y, z, 0)
     if step >= 1 then
         scene.model("back1", game.model, x - came * RUN, y - RISE, z, 0)
-        -- A tapered streak of light lifts off the step just left, with a puff of sparks.
-        -- It starts a moment after the ring.
-        if flash > 0.2 and flash < 1 then
-            local t = (flash - 0.2) * 1.25
-            scene.model("beam", "beam", x - came * RUN, y - RISE + t * t * 9, z, 0)
-        end
-        if lit ~= step and (not game.ride or flash == 0) then scene.burst(x - came * RUN, y - RISE + 0.3, z, "6fa8ff") end
-        lit = step
+        -- Sparks on the step just left, then a beam of light that fades by itself.
+        local bx = x - came * RUN
+        local by = y - RISE
+        if fresh then scene.particles({x = bx, y = by + 0.3, z = z}, {color = "6fa8ff", size = 0.12, lifetime = 0.5, amount = 14, speed = 2.5}) end
+        if late then scene.beam({x = bx, y = by, z = z}, {x = bx, y = by + 7, z = z}, {color = "6fa8ff", size = 0.22, lifetime = 0.45}) end
     end
     if step >= 2 then
         local older = math.floor(bits / 4)
@@ -298,8 +305,10 @@ hook.Add("Draw", "Stairs.climb", function()
     local cx = w / 2
 
     if sparkle < 1 and not failed then
+        draw.opacity(1 - sparkle * sparkle)
         draw.text(cx - 97, h * 0.66 - sparkle * 30 + 3, game.gain, 34, "00000080")
         draw.text(cx - 100, h * 0.66 - sparkle * 30, game.gain, 34, gemmed and "d38cff" or "ffe14a")
+        draw.opacity(1)
     end
 
     -- Step count, stamina and help.
@@ -321,10 +330,10 @@ hook.Add("Draw", "Stairs.climb", function()
     elseif game.ride then
         draw.text(cx - 96, h - 28, "Riding the elevator...", 18, "ffd92e")
     elseif held and step > 0 then
-        draw.text(cx - 150, h - 28, "Jump when you are ready:  [F]  or  [C]", 18, "ffd92e")
+        draw.text(cx - 180, h - 28, "Jump when you are ready:  [Space]  or  [Shift]", 18, "ffd92e")
     elseif step < 6 or failed then
         draw.rect(cx - 236, h - 52, 472, 36, "14102cb0")
-        draw.text(cx - 214, h - 28, "[F]  Jump ahead      [C]  Turn and jump      [X]  Get off", 16, "ffffff")
+        draw.text(cx - 240, h - 28, "[Space]  Jump ahead      [Shift]  Turn and jump      [X]  Get off", 16, "ffffff")
     end
 
     -- A red jolt on a miss.

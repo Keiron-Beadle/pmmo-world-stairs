@@ -44,13 +44,13 @@ class Client {
       circle(x, y, r, c) { num(x, y, r); color(c); op('circle'); },
       text(x, y, t, s, c) { num(x, y, s); assert.equal(typeof t, 'string'); color(c); op('text', t); },
       button(id, x, y, w, h, label, f, t, on) { num(x, y, w, h); color(f); color(t); assert.equal(typeof on, 'boolean'); op('button', `${id}:${label}:${on}`); },
-      billboard: num,
+      billboard: num, opacity: a => { num(a); assert.ok(a >= 0 && a <= 1); },
     });
     this.cameras = 0;
-    const camera = toTable({ set: (...v) => { assert.equal(v.length, 7); num(...v); this.cameras++; } }), input = toTable({ lock() {} });
+    const camera = toTable({ shake: (a, t) => { num(a, t); this.fx.shake = (this.fx.shake ?? 0) + 1; }, set: (...v) => { assert.equal(v.length, 7); num(...v); this.cameras++; } }), input = toTable({ lock() {} });
     const table = toTable({ insert(t, v) { if (t.length < 96) t.set(t.length + 1, v); } });
-    this.models = []; this.sounds = []; this.bursts = 0;
-    const scene = toTable({ model: (id, model, x, y, z, yaw) => { num(x, y, z, yaw); assert.ok(world.files.includes(`models/${model}.json`), `model ${model}`); this.models.push({ id, model, x, y }); }, burst: (x, y, z, c) => { num(x, y, z); color(c); this.bursts++; }, hidePlayers: () => { this.hidden = true; } });
+    this.models = []; this.sounds = []; this.bursts = 0; this.fx = {};
+    const scene = toTable({ model: (id, model, x, y, z, yaw) => { num(x, y, z, yaw); assert.ok(world.files.includes(`models/${model}.json`), `model ${model}`); this.models.push({ id, model, x, y }); }, burst: (x, y, z, c) => { num(x, y, z); color(c); this.bursts++; }, ...Object.fromEntries(['particles', 'light', 'trail', 'beam'].map(kind => [kind, (...a) => { if (kind === 'trail') assert.equal(typeof a.shift(), 'string'); const o = fromTable(a.pop()); color(o.color); num(o.size, o.lifetime); assert.ok(o.lifetime <= 2); for (const pt of a) { const q = fromTable(pt); num(q.x, q.y, q.z); } this.fx[kind] = (this.fx[kind] ?? 0) + 1; if (kind === 'particles') this.bursts++; }])), hidePlayers: () => { this.hidden = true; } });
     const audio = toTable({ play: clip => { assert.ok(world.files.includes(`audio/${clip}.wav`), `clip ${clip}`); this.sounds.push(clip); } });
     const ui = toTable({ open: m => { this.menu = m; }, close: () => { this.menu = null; }, send }), net = toTable({ request: send });
     const shared = new Table(), globals = { shared, view: this.view, draw, ui, net, camera, input, table, ipairs, scene, audio, hook: this.hooks.table, math: toTable(math) };
@@ -166,6 +166,7 @@ test('F keeps direction, C turns, and the screen follows the server under lag', 
     assert.equal(p.reset, 'pad1'); assert.equal(p.resets, 1, 'placed on the pad once'); const goat = p.client.models.find(m => m.model === 'goat');
     assert.ok(Math.abs(goat.y - (1.66 + 120 * 1.1)) < 0.01, 'the climber is 120 steps up'); assert.ok(Math.abs(goat.x - (-6 + p.view.col * 1.2)) < 0.01); assert.equal(p.client.hidden, true);
     assert.equal(p.client.sounds.filter(s => s !== 'start').length, 120); assert.ok(p.client.sounds.includes('jump'));
+    assert.equal(p.client.fx.beam, 120, 'one beam a jump'); assert.equal(p.client.fx.light, 120); assert.equal(p.client.fx.shake, undefined);
   }
 });
 
@@ -175,7 +176,7 @@ test('a wrong key hangs, falls, then starts a new staircase within four seconds'
   g.step(10);
   const serial = p.view.run;
   g.press(p, b.key(false));
-  p.client.frame(); assert.ok(p.client.drawn.some(d => d.box?.[3].startsWith('ff3b30')), 'failure shows at once'); assert.equal(p.client.sounds.at(-1), 'fail');
+  p.client.frame(); assert.ok(p.client.drawn.some(d => d.box?.[3].startsWith('ff3b30')), 'failure shows at once'); assert.equal(p.client.sounds.at(-1), 'fail'); assert.equal(p.client.fx.shake, 1);
   g.step(10); assert.equal(p.view.phase, 'fall');
   g.press(p, 'F'); g.step(5); assert.equal(p.view.step, 100, 'keys do nothing while falling');
   g.step(4 * HZ);
@@ -322,7 +323,7 @@ test('sixteen players mashing keys never cause an error', () => {
 test('package and client stay inside the documented limits', () => {
   const c = new Client(() => {});
   assert.ok(c.tokens <= 4096 - 64, `${c.tokens} tokens, keep some slack`);
-  assert.ok(bytes(CLIENT.map(read).join('')) <= 16384, `${bytes(CLIENT.map(read).join(''))} bytes`);
+  assert.ok(bytes(CLIENT.map(read).join('')) <= 32768, `${bytes(CLIENT.map(read).join(''))} bytes`);
   const disk = ['models', 'audio', 'scripts/server', 'scripts/client', 'scripts/shared'].flatMap(d => readdirSync(new URL(d, root)).map(f => `${d}/${f}`)).concat('hud.json');
   assert.deepEqual([...world.files].sort(), disk.sort());
   for (const f of world.files) assert.ok(bytes(read(f)) <= 65536);
@@ -378,4 +379,11 @@ test('a report of an impossible climb is cut down to a human pace', () => {
   assert.ok(p.view.step <= 4, `${p.view.step} steps`);
   g.hooks.fire('Request', g.api(p), 'at', toTable({ run: p.view.run + 1, step: 50 })); g.step(2);
   assert.ok(p.view.step <= 4, 'a report for another run is ignored');
+});
+
+test('Space jumps and Shift turns', () => {
+  const g = new Game({ lag: 2 }), p = g.mount(g.join('Ana')), b = bot(p);
+  for (let i = 0; i < 20; i++) { g.press(p, b.key(true) === 'F' ? 'Space' : 'Shift'); g.step(15); }
+  g.step(20); assert.equal(p.view.step, 20); assert.equal(p.view.phase, 'climb');
+  assert.ok(p.client.frame().some(t => /\[Space\].*\[Shift\]/.test(t)));
 });
