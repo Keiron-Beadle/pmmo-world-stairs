@@ -382,6 +382,8 @@ hook.Add("Step", "Stairs.runs", function(tick, players)
             player.reset, player.yaw, run.place = "pad" .. run.pad, 0, nil
         end
         player.occlude = true
+        -- The client does not call input.lock: that also silences its own key listener.
+        player.movement_locked = run ~= nil
         player.suffix = run and "   " .. run.step .. " steps" or ""
         player.notice = outbox[id]
         outbox[id] = nil

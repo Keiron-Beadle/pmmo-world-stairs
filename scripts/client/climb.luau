@@ -107,6 +107,7 @@ hook.Add("Update", "Stairs.sync", function(dt)
     rush = math.max(0, rush - dt * 2)
 
     local reset = false
+    local landed = false -- the server counted a jump this client never predicted
     if game.run ~= run then
         if run == 0 then
             camX = 0
@@ -129,6 +130,7 @@ hook.Add("Update", "Stairs.sync", function(dt)
         facing = game.facing
     elseif game.step > step then
         reset = true
+        landed = true
     elseif quiet > 0.8 and (failed or step ~= game.step or facing ~= game.facing) then
         reset = true
     end
@@ -138,6 +140,22 @@ hook.Add("Update", "Stairs.sync", function(dt)
         failed = false
         left = game.limit
         slide = 1
+    end
+    -- The same hop, beam, sound and pickup as a predicted jump, in case this
+    -- client's key listener did not see the press.
+    if landed then
+        slide = 0
+        flash = 0
+        held = false
+        local here = math.floor(game.coins / 16)
+        if here > math.floor(here / 2) * 2 then
+            sparkle = 0
+            pop = true
+            gemmed = step == math.floor(step / 5) * 5
+            audio.play(gemmed and "gem" or "coin")
+        else
+            audio.play("jump")
+        end
     end
     if not held and not failed then left = math.max(0, left - dt) end
     drop = 0
@@ -163,7 +181,6 @@ end)
 hook.Add("Render", "Stairs.scene", function(dt)
     local game = view.data
     if not game.run then return end
-    input.lock()
     scene.hidePlayers()
     local z = shared.PAD_Z
     if game.run ~= run then
