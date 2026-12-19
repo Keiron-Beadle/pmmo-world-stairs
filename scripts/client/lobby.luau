@@ -2,12 +2,27 @@ local ink = "10142bed"
 local white = "f1f3f5"
 local gold = "ffe14a"
 
+-- The stats card, in the lobby and on the stairs: three columns with a small
+-- label over each number, then stamina and the record. Numbers arrive as text.
 hook.Add("Draw", "Stairs.stats", function()
     local game = view.data
-    if not game.wallet or game.run then return end
-    draw.rect(16, 86, 270, 60, ink)
-    draw.text(28, 109, game.wallet, 16, gold)
-    draw.text(28, 133, game.record, 14, "7be36b")
+    if not game.nCoins then return end
+    if game.run and view.width < 760 then return end -- no room beside the step counter
+    local x = 16
+    local y = 92
+    draw.rect(x, y, 312, 104, ink)
+    draw.rect(x, y, 312, 3, gold)
+    draw.circle(x + 20, y + 24, 5, gold)
+    draw.text(x + 32, y + 28, "COINS", 11, "a9b2bd")
+    draw.text(x + 14, y + 56, game.nCoins, 24, gold)
+    draw.circle(x + 124, y + 24, 5, "d38cff")
+    draw.text(x + 136, y + 28, "GEMS", 11, "a9b2bd")
+    draw.text(x + 118, y + 56, game.nGems, 24, "d38cff")
+    draw.text(x + 222, y + 28, "YOUR BEST", 11, "a9b2bd")
+    draw.text(x + 222, y + 56, game.nBest, 24, white)
+    draw.rect(x + 14, y + 68, 284, 1, "ffffff30")
+    draw.text(x + 14, y + 90, game.stamina, 12, "a9b2bd")
+    draw.text(x + 124, y + 90, game.record, 12, "7be36b")
 end)
 
 -- The halo floats over the player's own head, in the lobby and on the stairs.
@@ -55,7 +70,8 @@ hook.Add("DrawMenu", "Stairs.shop", function(menu)
     draw.rect(x, y, 340, 332, ink)
     draw.text(x + 24, y + 42, game.stamina or "", 24, white)
     draw.text(x + 24, y + 70, "More time on every step.", 15, "a9b2bd")
-    draw.text(x + 24, y + 98, game.wallet or "", 16, gold)
+    draw.text(x + 24, y + 98, "Coins  " .. (game.nCoins or ""), 16, gold)
+    draw.text(x + 180, y + 98, "Gems  " .. (game.nGems or ""), 16, "d38cff")
     draw.button("stamina", x + 24, y + 120, 292, 44, game.offer or "", "92e5ad", "16281f", game.affordable == true)
     draw.text(x + 24, y + 196, "Halo: a 1 in 4 chance to survive a mistake.", 15, "a9b2bd")
     draw.button("halo", x + 24, y + 212, 292, 44, game.haloOffer or "", "d9b8ff", "16281f", game.haloOk == true)

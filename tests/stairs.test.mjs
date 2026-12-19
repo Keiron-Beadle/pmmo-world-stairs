@@ -11,7 +11,7 @@ const root = new URL('../', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
 const json = path => JSON.parse(read(path));
 const world = json('world.json');
-const coinsOf = p => +(p.view.stats ?? p.view.wallet).match(/Coins  (\d+)/)[1], bestOf = p => +(p.view.stats ?? p.view.wallet).match(/best  (\d+)/)[1], levelOf = p => +(p.view.stats ?? p.view.stamina).match(/level (\d+)/)[1];
+const coinsOf = p => +p.view.wallet.match(/Coins  (\d+)/)[1], bestOf = p => +p.view.wallet.match(/best  (\d+)/)[1], levelOf = p => +p.view.stamina.match(/level (\d+)/)[1];
 const HZ = 60, bytes = s => Buffer.byteLength(s), ID = /^[A-Za-z0-9_-]{1,64}$/;
 const CLIENT = ['scripts/shared/rules.luau', 'scripts/client/climb.luau', 'scripts/client/lobby.luau'];
 
@@ -71,7 +71,7 @@ class Client {
   }
   // The local step models as [x, y], fixed in the world.
   steps() { this.frame(); return this.models.filter(m => m.model.startsWith('step')).map(m => [m.x, m.y]); }
-  shown() { const t = this.frame().find(t => /^\d+$/.test(t)); return t === undefined ? undefined : +t; }
+  shown() { const texts = this.frame(); if (this.view.get('data').get('run') === undefined) return undefined; const t = texts.find(t => /^\d+$/.test(t)); return t === undefined ? undefined : +t; }
 }
 
 class Game {
@@ -247,7 +247,7 @@ test('coins, the shop and saving', () => {
     g.press(p, b.key(true)); g.step(20);
     assert.equal(coinsOf(p), expected);
   }
-  assert.ok(expected >= 15 && expected < 150, `${expected} coins in 300 steps`); assert.ok(gems >= 3, `${gems} gems`); assert.equal(+p.view.stats.match(/Gems  (\d+)/)[1], gems); assert.equal(p.view.gems, `GEMS  +${gems}`);
+  assert.ok(expected >= 15 && expected < 150, `${expected} coins in 300 steps`); assert.ok(gems >= 3, `${gems} gems`); assert.equal(+p.view.wallet.match(/Gems  (\d+)/)[1], gems); assert.equal(p.view.gems, `GEMS  +${gems}`);
   assert.ok(p.client.frame().includes(`COINS  +${expected}`) || p.view.gain === `COINS  +${expected}`); assert.ok(p.client.sounds.includes('coin') && p.client.sounds.includes('gem') && p.client.bursts > 5);
   g.hooks.fire('Request', g.api(p), 'stamina'); g.step(); assert.equal(levelOf(p), 1, 'no shopping mid-climb');
   g.press(p, 'X'); g.step(4);
@@ -273,7 +273,7 @@ test('a late profile restore is read, never overwritten', () => {
 test('lobby records sort, cap at five, persist and are announced', () => {
   const g = new Game({ board: { name1: 'Old', score1: 40, name2: 'Older', score2: 5 } });
   g.step(); const p = g.mount(g.join('N'.repeat(60))), b = bot(p);
-  assert.match(p.view.stats, /Record  40  Old$/);
+  assert.match(p.view.record, /^Record  40  Old$/);
   for (let i = 0; i < 50; i++) { g.press(p, b.key(true)); g.step(13); }
   g.press(p, b.key(false)); g.step(HZ + 1);
   assert.match(p.notice, /^Player 1 set a new record: 50 steps!$/);

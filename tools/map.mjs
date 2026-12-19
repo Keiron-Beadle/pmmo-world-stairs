@@ -23,7 +23,6 @@ writeFileSync(new URL('../maps/summit.json', import.meta.url), JSON.stringify({
   field_limit: LIMIT,
   player_spawns: [8, 10, 12, 14].flatMap(z => [-6, -2, 2, 6].map(x => [x, z])),
   locations: { pad1: [-6, -5], pad2: [-2, -5], pad3: [2, -5], pad4: [6, -5] },
-  decorations: [{ visual: 'tower', x: -12, z: -12 }],
   portals: [{ url: 'https://github.com/Keiron-Beadle/pmmo-world-lantern', name: 'Lantern Pass', x: 10, z: 11 }],
   ground_color: '2f7fb8', sky_color: '3f86d6', horizon_color: 'cfe6f7',
   terrain: Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => height(at(c), at(r)))),

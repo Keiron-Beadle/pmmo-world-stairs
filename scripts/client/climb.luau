@@ -353,7 +353,6 @@ hook.Add("Draw", "Stairs.climb", function()
     draw.text(cx - wide, top + 66, game.count, 58, "ffffff")
     draw.rect(cx - 154, top + 82, 308, 18, "14102cb0")
     draw.rect(cx - 150, top + 86, 300 * share, 10, share < 0.35 and "ff5a4f" or "8df06a")
-    draw.text(18, 134, game.stats, 16, "ffffff")
     if bless < 1 then
         draw.opacity(1 - bless * bless)
         draw.text(cx - 118, h * 0.3, "Second chance!", 34, "ffe680")

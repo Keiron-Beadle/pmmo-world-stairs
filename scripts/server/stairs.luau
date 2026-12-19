@@ -394,6 +394,7 @@ local function viewOf(profile, run)
         local full = profile.level >= rules.max_level
         local idle = {
             wallet = wallet, record = record, stamina = stamina,
+            nCoins = "" .. profile.money, nGems = "" .. profile.gems, nBest = "" .. profile.best,
             offer = full and "Fully upgraded" or "Upgrade for " .. upgradeCost(profile) .. " coins",
             affordable = canUpgrade(profile), halo = profile.halo == 1,
             haloOffer = profile.halo == 1 and "Halo owned" or "Halo for " .. rules.halo_cost .. " gems",
@@ -416,7 +417,8 @@ local function viewOf(profile, run)
         run = run.serial, step = run.step, facing = run.facing, model = run.model,
         limit = run.phase == "fall" and 0 or limit(run),
         bits = run.bits, coins = run.coins, count = "" .. count,
-        stats = stamina .. "      " .. wallet .. "      " .. record,
+        wallet = wallet, record = record, stamina = stamina,
+        nCoins = "" .. profile.money, nGems = "" .. profile.gems, nBest = "" .. profile.best,
         px = run.pad * 4 - 10, col = run.col, ride = run.phase == "ride",
         gain = "COINS  +" .. run.earned, gems = "GEMS  +" .. run.gems, body = profile.body == true,
         halo = profile.halo == 1, spared = run.spared,
