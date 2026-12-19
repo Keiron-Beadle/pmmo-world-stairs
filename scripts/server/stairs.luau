@@ -1,5 +1,7 @@
--- The server owns every run. Clients predict their own key presses for feel, but
--- only steps counted here reach records, coins or saves.
+-- Each client plays its own run and reports how far it has climbed. The server
+-- lays out the stairs, counts coins and records, and only checks that a report is
+-- humanly possible. The host drops key presses beyond five a second, so judging
+-- each press here failed fast climbers who had done nothing wrong.
 --
 -- A run keeps a sliding window of the stairs as two bit fields, lowest bit first.
 -- Bit BEHIND is the current step. In `bits` a 1 means the next step is to the
@@ -22,8 +24,8 @@ local WINDOW = 30
 local CURRENT = 16 -- 2 ^ BEHIND
 local NEWEST = 536870912 -- 2 ^ (WINDOW - 1)
 local COIN_ODDS = 8
-local GRACE = 0.2 -- seconds forgiven for network delay
-local SKIPS = 2 -- dropped key presses forgiven at once
+local GRACE = 0.8 -- seconds a report may trail the jump it describes
+local PACE = 14 -- most steps a second a report may claim
 local BOARD_SIZE = 5
 
 -- The stairs change color on entering each zone: zone 3 uses models/step3.json,
@@ -205,7 +207,7 @@ local function newRun(profile, pad)
     serial = serial + 1
     local run = {
         serial = serial, profile = profile, pad = pad, phase = "climb", step = 0, facing = 1,
-        bits = 0, coins = 0, col = 0, earned = 0, recent = {0, 0, 0, 0, 0}, record = top[1] and top[1].score or 0,
+        bits = 0, coins = 0, col = 0, earned = 0, heard = now, record = top[1] and top[1].score or 0,
     }
     local bit = 1
     for i = 0, WINDOW - 1 do
@@ -251,32 +253,7 @@ local function climb(run, riding)
     end
 end
 
--- The host drops key presses beyond five a second and never says so. The climber
--- has already seen those jumps, so their next key answers a later step. At that
--- pace, a key that is wrong here but right up to SKIPS steps on counts for them all.
-local function press(run, key)
-    local recent = run.recent
-    local crowded = recent[1] and now - recent[1] <= 1.35 * HZ
-    for i = 1, 4 do recent[i] = recent[i + 1] end
-    recent[5] = now
-
-    local from, bits = run.facing, run.bits
-    for skipped = 0, crowded and SKIPS or 0 do
-        local facing = key == "C" and 1 - from or from
-        if nextWay(bits) == facing then
-            for _ = 0, skipped do climb(run) end
-            run.facing = facing
-            return
-        end
-        from, bits = nextWay(bits), math.floor(bits / 2)
-    end
-    if key == "C" then run.facing = 1 - run.facing end
-    fail(run)
-end
-
 input.bind("E", shared.REACH)
-input.bind("F")
-input.bind("C")
 input.bind("X")
 for floor = 1, 4 do input.bind("" .. floor, shared.REACH) end
 
@@ -293,7 +270,7 @@ local function ride(run)
         climb(run, true)
     end
     if run.step >= run.goal then
-        run.phase, run.deadline = "climb", nil -- stamina waits for the first jump
+        run.phase, run.deadline, run.heard = "climb", nil, now -- stamina waits for the first jump
     end
 end
 
@@ -336,12 +313,24 @@ hook.Add("Input", "Stairs.keys", function(player, key, entity)
         save(player)
         player:freeze(false)
         player:teleport({x = run.pad * 4 - 10, z = shared.PAD_Z + 2.5}) -- back to the ground
-    elseif run.phase == "climb" then
-        local zone = run.zone
-        press(run, key)
-        if run.zone ~= zone then outbox[player.id] = "You reached " .. run.zone.name .. "!" end
-        seat(player)
     end
+end)
+
+-- A climber's screen says which step it has reached, and whether it then fell.
+hook.Add("Request", "Stairs.report", function(player, action, data)
+    local run = runs[player.id]
+    if action ~= "at" or not run or run.phase ~= "climb" or data.run ~= run.serial then return end
+    local jumps = math.floor((tonumber(data.step) or 0) - run.step)
+    local allowed = 2 + math.floor((now - run.heard) / HZ * PACE)
+    local zone = run.zone
+    for _ = 1, math.min(jumps, allowed) do
+        run.facing = nextWay(run.bits)
+        climb(run)
+    end
+    run.heard = now
+    if run.zone ~= zone then outbox[player.id] = "You reached " .. run.zone.name .. "!" end
+    if data.fail and jumps <= allowed then fail(run) end
+    seat(player)
 end)
 
 hook.Add("MenuAction", "Stairs.shop", function(player, action)
