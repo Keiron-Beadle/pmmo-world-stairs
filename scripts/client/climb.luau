@@ -69,12 +69,25 @@ table.insert(leads, 6)
 table.insert(leads, 7)
 table.insert(leads, 8)
 
+-- A held key repeats, and some keyboards bounce. One press counts once: the key
+-- has to come back up before it can jump again.
+local jumpDown = false
+local turnDown = false
+
 hook.Add("Input", "Stairs.press", function(key, pressed)
     local game = view.data
-    if not pressed or failed or not game.run or game.ride or game.limit == 0 or game.run ~= run then return end
     -- Space jumps and Shift turns. F and C still work.
     local turn = key == "C" or key == "Shift"
     if not turn and key ~= "F" and key ~= "Space" then return end
+    local was = jumpDown
+    if turn then
+        was = turnDown
+        turnDown = pressed
+    else
+        jumpDown = pressed
+    end
+    if not pressed or was then return end
+    if failed or not game.run or game.ride or game.limit == 0 or game.run ~= run then return end
     if step - game.step > 7 then return end -- the stairs are only known so far ahead
     local path = math.floor(bits / 16)
     quiet = 0

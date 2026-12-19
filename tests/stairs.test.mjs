@@ -127,7 +127,7 @@ class Game {
       this.blocked = this.hooks.fire('Step', this.tick, toTable(snaps), new Table());
       this.players.forEach((p, i) => {
         const s = fromTable(snaps[i]); checkFields(s.view, 'view');
-        p.view = { ...s.view, phase: s.view.run === undefined ? 'idle' : s.view.limit === 0 ? 'fall' : 'climb' }; p.suffix = s.suffix; if (s.reset) { p.reset = s.reset; p.resets = (p.resets ?? 0) + 1; assert.equal(s.yaw, 0); } if (s.notice) { assert.ok(bytes(s.notice) <= 140); p.notice = s.notice; }
+        p.view = { ...s.view, phase: s.view.run === undefined ? 'idle' : s.view.limit === 0 ? 'fall' : 'climb' }; p.suffix = s.suffix; if (s.reset) { p.at = { yaw: 0 }; p.reset = s.reset; p.resets = (p.resets ?? 0) + 1; assert.equal(s.yaw, 0); } if (s.notice) { assert.ok(bytes(s.notice) <= 140); p.notice = s.notice; }
         this.later(() => p.client.view.set('data', toTable(s.view)));
       });
       due.forEach(([, fn]) => fn());
@@ -403,4 +403,13 @@ test('a halo costs gems and forgives about one mistake in four', () => {
   }
   assert.ok(spared >= 5 && spared <= 30, `${spared} rescues in 60 mistakes`);
   const none = new Game(), q = none.mount(none.join('Bo')), nb = bot(q); none.press(q, nb.key(true)); none.step(40); none.press(q, nb.key(false)); none.step(30); assert.equal(q.view.phase, 'fall', 'no halo, no rescue');
+});
+
+test('a held or bouncing key jumps once, and a run starts facing its first step', () => {
+  const g = new Game({ lag: 2 }); g.solid = true; const p = g.mount(g.join('Ana')), b = bot(p);
+  g.step(12); assert.equal(p.at.yaw, p.view.facing === 1 ? -1.5708 : 1.5708, 'turned to the stairs after the reset onto the pad');
+  assert.equal(p.view.facing, Math.floor(p.view.bits / 16) % 2, 'facing the first step');
+  const key = b.key(true); for (let i = 0; i < 5; i++) { p.client.hooks.fire('Input', key, true); g.step(2); }
+  g.step(10); assert.equal(p.view.step, 1, 'repeats while held do nothing'); assert.equal(p.view.phase, 'climb');
+  p.client.hooks.fire('Input', key, false); g.press(p, b.key(true)); g.step(10); assert.equal(p.view.step, 2);
 });

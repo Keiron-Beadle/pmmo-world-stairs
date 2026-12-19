@@ -443,6 +443,7 @@ hook.Add("Step", "Stairs.runs", function(tick, players)
 
         if run and run.place then
             player.reset, player.yaw, run.place = "pad" .. run.pad, 0, nil
+            run.x = nil -- the reset faces them north, so the next seat() must turn them to the stairs
         end
         player.occlude = true
         -- The client does not call input.lock: that also silences its own key listener.
