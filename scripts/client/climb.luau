@@ -46,14 +46,6 @@ local TOP = shared.GROUND + 0.16 -- the first step sits just over the pad
 local ahead = {}
 local pickups = {}
 local leads = {} -- one entry for each jump the client may be ahead of the server
--- The seven steps ahead as last laid out: x, y and pickup kind, and what they were laid out from.
-local sx = {}
-local sy = {}
-local sp = {}
-local laidStep = -1
-local laidAt = -1
-local laidBits = -1
-local laidCoins = -1
 table.insert(ahead, "step1")
 table.insert(ahead, "step2")
 table.insert(ahead, "step3")
@@ -240,13 +232,6 @@ hook.Add("Update", "Stairs.sync", function(dt)
     drop = 0
     if failed then drop = math.max(0, failTime - shared.HANG) end
 
-    -- The game allows client scripts 2 ms a frame, and laying out the stairs is
-    -- most of the work, so do it only when a step or the server's window changes.
-    if step == laidStep and game.step == laidAt and game.bits == laidBits and game.coins == laidCoins then return end
-    laidStep = step
-    laidAt = game.step
-    laidBits = game.bits
-    laidCoins = game.coins
     -- Move the server's window and position up by the jumps it has not confirmed.
     local lead = step - game.step
     local skip = 1
@@ -262,31 +247,6 @@ hook.Add("Update", "Stairs.sync", function(dt)
     end
     bits = math.floor(game.bits / skip)
     coins = math.floor(game.coins / skip)
-    -- Where each of the seven steps ahead goes, and what sits on it.
-    local q = math.floor(bits / 16)
-    local k = math.floor(coins / 32)
-    local gem = (math.floor(step / 5) + 1) * 5 - step -- steps up to the next gem spot
-    local x = game.px + col * RUN
-    local y = TOP + step * RISE
-    table.clear(sx)
-    table.clear(sy)
-    table.clear(sp)
-    for i, _ in ipairs(ahead) do
-        local half = math.floor(q / 2)
-        x = x + ((q - half * 2) * 2 - 1) * RUN
-        y = y + RISE
-        q = half
-        half = math.floor(k / 2)
-        local kind = 0 -- nothing, 1 for a coin, 2 for a gem
-        if k > half * 2 then
-            kind = 1
-            if i == gem or i == gem + 5 then kind = 2 end
-        end
-        k = half
-        table.insert(sx, x)
-        table.insert(sy, y)
-        table.insert(sp, kind)
-    end
 end)
 
 hook.Add("Render", "Stairs.scene", function(dt)
@@ -301,8 +261,10 @@ hook.Add("Render", "Stairs.scene", function(dt)
         return
     end
 
+    local q = math.floor(bits / 16)
+    local k = math.floor(coins / 32)
     local past = math.floor(bits / 8)
-    local came = (past - math.floor(bits / 16) * 2) * 2 - 1 -- the way the last jump went
+    local came = (past - q * 2) * 2 - 1 -- the way the last jump went
     local air = 1 - slide
     local way = facing * 2 - 1
 
@@ -347,6 +309,7 @@ hook.Add("Render", "Stairs.scene", function(dt)
     if drop > 0 then return end
 
     -- The step underfoot, two behind it and seven ahead.
+    local gem = (math.floor(step / 5) + 1) * 5 - step -- steps up to the next gem spot
     x = game.px + col * RUN
     y = TOP + step * RISE
     scene.model("step0", game.model, x, y, z, 0)
@@ -361,11 +324,17 @@ hook.Add("Render", "Stairs.scene", function(dt)
         local older = math.floor(bits / 4)
         scene.model("back2", game.model, x - (came + (older - past * 2) * 2 - 1) * RUN, y - RISE * 2, z, 0)
     end
-    if #sx < 7 then return end
-    local spin = clock * 3
     for i, name in ipairs(ahead) do
-        scene.model(name, game.model, sx[i], sy[i], z, 0)
-        if sp[i] > 0 then scene.model(pickups[i], sp[i] == 2 and "gem" or "coin", sx[i], sy[i] + 0.7, z, spin) end
+        local half = math.floor(q / 2)
+        x = x + ((q - half * 2) * 2 - 1) * RUN
+        y = y + RISE
+        q = half
+        half = math.floor(k / 2)
+        scene.model(name, game.model, x, y, z, 0)
+        if k > half * 2 then
+            scene.model(pickups[i], (i == gem or i == gem + 5) and "gem" or "coin", x, y + 0.7, z, clock * 3)
+        end
+        k = half
     end
 end)
 
