@@ -332,7 +332,9 @@ hook.Add("Input", "Stairs.keys", function(player, key, entity)
 end)
 
 -- A climber's screen says which step it has reached, and whether it then fell.
-local function report(player, data)
+local function report(bits, player)
+    if bits ~= 97 then return end -- three 32-bit numbers and a flag
+    local data = {run = net.readUInt(32), step = net.readUInt(32), try = net.readUInt(32), fail = net.readBool()}
     local run = runs[player.id]
     if not run or run.phase ~= "climb" or data.run ~= run.serial then return end
     local jumps = math.floor((tonumber(data.step) or 0) - run.step)
@@ -379,8 +381,8 @@ local function shop(player, action)
     profile.level = profile.level + 1
     save(player)
 end
-net.receive("stamina", function(player) shop(player, "stamina") end)
-net.receive("halo", function(player) shop(player, "halo") end)
+net.receive("stamina", function(bits, player) shop(player, "stamina") end)
+net.receive("halo", function(bits, player) shop(player, "halo") end)
 hook.Add("Request", "Stairs.shop", shop)
 
 -- Clients print every number with a decimal point, so anything shown as text is

@@ -88,8 +88,10 @@ end)
 
 hook.Add("Click", "Stairs.shop", function(menu, button)
     if menu ~= "shop" then return end
-    if button == "stamina" then net.send("stamina") end
-    if button == "halo" then net.send("halo") end
+    if button == "stamina" or button == "halo" then
+        net.start(button)
+        net.send()
+    end
     if button == "close" then ui.close() end
 end)
 

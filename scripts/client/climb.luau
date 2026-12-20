@@ -227,7 +227,12 @@ hook.Add("Update", "Stairs.sync", function(dt)
     -- allow 30 a second.
     if told >= 0.05 and not rescue and not game.ride and game.limit ~= 0 and (step > game.step or failed) then
         told = 0
-        net.send("at", {run = run, step = step, fail = failed, try = tries})
+        net.start("at")
+        net.writeUInt(run, 32)
+        net.writeUInt(step, 32)
+        net.writeUInt(tries, 32)
+        net.writeBool(failed)
+        net.send()
     end
     drop = 0
     if failed then drop = math.max(0, failTime - shared.HANG) end

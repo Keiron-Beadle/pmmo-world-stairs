@@ -52,7 +52,7 @@ class Client {
     this.models = []; this.sounds = []; this.bursts = 0; this.fx = {};
     const scene = toTable({ model: (id, model, x, y, z, yaw) => { num(x, y, z, yaw); assert.ok(world.files.includes(`models/${model}.json`), `model ${model}`); this.models.push({ id, model, x, y }); }, burst: (x, y, z, c) => { num(x, y, z); color(c); this.bursts++; }, ...Object.fromEntries(['particles', 'light', 'trail', 'beam'].map(kind => [kind, (...a) => { if (kind === 'trail') assert.equal(typeof a.shift(), 'string'); const o = fromTable(a.pop()); color(o.color); num(o.size, o.lifetime); assert.ok(o.lifetime <= 2); for (const pt of a) { const q = fromTable(pt); num(q.x, q.y, q.z); } this.fx[kind] = (this.fx[kind] ?? 0) + 1; if (kind === 'particles') this.bursts++; }])), hidePlayers: () => { this.hidden = true; } });
     const audio = toTable({ play: clip => { assert.ok(world.files.includes(`audio/${clip}.wav`), `clip ${clip}`); this.sounds.push(clip); } });
-    const ui = toTable({ open: m => { this.menu = m; }, close: () => { this.menu = null; } }), net = toTable({ request: send, send: (name, data) => { send(name, data, true); return true; } }); // the live game rejects ui.send
+    const ui = toTable({ open: m => { this.menu = m; }, close: () => { this.menu = null; } }), net = toTable({ start: n => { this.message = { name: n, values: [], bits: 0 }; }, writeUInt: (v, bits) => { assert.ok(Number.isInteger(v) && v >= 0, `unsigned ${v}`); this.message.values.push(v); this.message.bits += bits; }, writeBool: v => { this.message.values.push(v === true); this.message.bits += 1; }, send: () => { send(this.message.name, this.message, true); return true; } }); // the live game rejects ui.send
     const shared = new Table(), globals = { shared, view: this.view, draw, ui, net, camera, input, table, ipairs, scene, audio, hook: this.hooks.table, math: toTable(math) };
     this.tokens = CLIENT.reduce((n, f) => n + run(read(f), globals, { client: true }), 0);
   }
@@ -83,7 +83,7 @@ class Game {
     const shared = new Table(), input = toTable({ bind: (k, r) => { assert.match(k, /^[1-90BCEFGHIJKLNOPRTUXYZ]$/); this.binds[k] = r; } });
     run(read(CLIENT[0]), { shared });
     this.receivers = {};
-    run(read('scripts/server/stairs.luau'), { shared, ecs, HZ, net: toTable({ receive: (name, fn) => { assert.match(name, ID); this.receivers[name] = fn; } }), hook: this.hooks.table, pairs, ipairs, math: toTable(math), input, tonumber: v => { const n = v === '' ? NaN : Number(v); return Number.isNaN(n) ? undefined : n; } });
+    run(read('scripts/server/stairs.luau'), { shared, ecs, HZ, net: toTable({ receive: (name, fn) => { assert.match(name, ID); this.receivers[name] = fn; }, readUInt: () => this.inbox.shift(), readBool: () => this.inbox.shift() }), hook: this.hooks.table, pairs, ipairs, math: toTable(math), input, tonumber: v => { const n = v === '' ? NaN : Number(v); return Number.isNaN(n) ? undefined : n; } });
     
     this.hooks.fire('Start');
   }
@@ -108,7 +108,7 @@ class Game {
   }
   join(name, store = {}) {
     const p = { id: this.players.length + 1, name, store, writes: 0, view: {}, dropped: 0 };
-    p.client = new Client((action, data, named) => this.later(() => { if (named && this.receivers[action]) { const f = data ? fromTable(data) : {}; checkFields(f, 'message'); return this.receivers[action](this.api(p), toTable(f)); } if (!data) return this.hooks.fire('MenuAction', this.api(p), action); if (this.limiter && !this.limiter(this.tick)) return; const f = fromTable(data); checkFields(f, 'request'); this.hooks.fire('Request', this.api(p), action, toTable(f)); }));
+    p.client = new Client((action, data, named) => this.later(() => { if (named && this.receivers[action]) { this.inbox = [...data.values]; return this.receivers[action](data.bits, this.api(p)); } if (!data) return this.hooks.fire('MenuAction', this.api(p), action); if (this.limiter && !this.limiter(this.tick)) return; const f = fromTable(data); checkFields(f, 'request'); this.hooks.fire('Request', this.api(p), action, toTable(f)); }));
     this.players.push(p);
     this.hooks.fire('Join', this.api(p), '');
     return p;
