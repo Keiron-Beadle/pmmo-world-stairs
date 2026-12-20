@@ -267,6 +267,10 @@ hook.Add("Render", "Stairs.scene", function(dt)
     local came = (past - q * 2) * 2 - 1 -- the way the last jump went
     local air = 1 - slide
     local way = facing * 2 - 1
+    -- Past shared.CEIL the climb stops gaining real height, so it never leaves the sky.
+    -- Everything is drawn that much lower; nothing moves against anything else.
+    local lift = math.max(0, step - shared.CEIL) * RISE
+    local top = TOP - lift
 
     -- The climber hops from the last step to this one. On a miss it leaps the
     -- wrong way, hangs, and falls back to the pad.
@@ -275,7 +279,7 @@ hook.Add("Render", "Stairs.scene", function(dt)
     if failed then
         local fall = math.min(1, drop / math.min(shared.FALL_MAX, shared.FALL_BASE + shared.FALL_PER_STEP * step))
         x = (col + way * math.min(0.6, failTime * 4)) * RUN * (1 - fall)
-        y = step * RISE * (1 - fall * fall) + math.max(0, 0.5 - failTime * 2)
+        y = lift + (step * RISE - lift) * (1 - fall * fall) + math.max(0, 0.5 - failTime * 2)
     end
     local turn = 0
     if way < 0 then turn = 3.1416 end
@@ -289,29 +293,29 @@ hook.Add("Render", "Stairs.scene", function(dt)
         x = camX
         y = camY
     end
-    if not game.body then scene.model("climber", "goat", game.px + x, TOP + y, z, look) end
+    if not game.body then scene.model("climber", "goat", game.px + x, top + y, z, look) end
     if pop then
         pop = false
-        scene.particles({x = game.px + x, y = TOP + y + 1, z = z}, {color = gemmed and "d38cff" or "ffd92e", size = 0.14, lifetime = 0.7, amount = 24, speed = 4})
+        scene.particles({x = game.px + x, y = top + y + 1, z = z}, {color = gemmed and "d38cff" or "ffd92e", size = 0.14, lifetime = 0.7, amount = 24, speed = 4})
     end
     local fresh = flash < seen -- a jump began this frame
     seen = flash
     -- A jump throws out a shell of sparks with no gravity, a flash of light, and
     -- a streak that follows the climber through the hop.
     if fresh then
-        scene.light({x = game.px + x, y = TOP + y + 0.6, z = z}, {color = "8fc0ff", size = 5, lifetime = 0.25, energy = 2})
-        scene.particles({x = game.px + x, y = TOP + y + 0.6, z = z}, {color = "b8d4ff", size = 0.08, lifetime = 0.3, amount = 28, speed = 3.5, gravity = 0})
+        scene.light({x = game.px + x, y = top + y + 0.6, z = z}, {color = "8fc0ff", size = 5, lifetime = 0.25, energy = 2})
+        scene.particles({x = game.px + x, y = top + y + 0.6, z = z}, {color = "b8d4ff", size = 0.08, lifetime = 0.3, amount = 28, speed = 3.5, gravity = 0})
     end
-    if game.ride or slide < 1 then scene.trail("climber", {x = game.px + x, y = TOP + y + 0.5, z = z}, {color = "8fc0ff", size = 0.3, lifetime = 0.5}) end
+    if game.ride or slide < 1 then scene.trail("climber", {x = game.px + x, y = top + y + 0.5, z = z}, {color = "8fc0ff", size = 0.3, lifetime = 0.5}) end
     if failed and not shook then camera.shake(0.3, 0.35) end
     shook = failed
-    camera.set(game.px + camX, TOP + camY + 2.2, z, 0, 0, 8.5, 0)
+    camera.set(game.px + camX, top + camY + 2.2, z, 0, 0, 8.5, 0)
     if drop > 0 then return end
 
     -- The step underfoot, two behind it and seven ahead.
     local gem = (math.floor(step / 5) + 1) * 5 - step -- steps up to the next gem spot
     x = game.px + col * RUN
-    y = TOP + step * RISE
+    y = top + step * RISE
     scene.model("step0", game.model, x, y, z, 0)
     if step >= 1 then
         scene.model("back1", game.model, x - came * RUN, y - RISE, z, 0)

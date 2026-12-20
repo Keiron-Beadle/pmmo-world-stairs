@@ -354,7 +354,7 @@ test('an elevator plays the stairs up to a floor the climber has reached and pai
   let ticks = HZ; while (p.view.ride) { g.step(); ticks++; assert.ok(ticks < 20 * HZ); }
   assert.equal(p.view.step, 500); assert.ok(ticks > 5 * HZ, `${ticks} ticks`);
   g.step(10 * HZ); assert.equal(p.view.phase, 'climb', 'stamina waits for the first jump'); assert.equal(p.count, 500);
-  const goat = p.client.models.find(m => m.model === 'goat'); assert.ok(Math.abs(goat.y - (1.66 + 500 * 1.1)) < 0.01);
+  const goat = p.client.models.find(m => m.model === 'goat'); assert.ok(Math.abs(goat.y - (1.66 + 200 * 1.1)) < 0.01, 'past 200 steps the climb gains no more real height, so it stays inside the sky');
   assert.equal(p.store.money, 50, 'nothing is collected on the ride');
   assert.ok(p.client.sounds.filter(c => c === 'jump').length > 10 && p.client.bursts > 10, 'the ride shows the jump effects');
   assert.ok(p.client.drawn.some(d => d.kind === 'rect' && d.box[2] === 300), 'the stamina bar is still full');

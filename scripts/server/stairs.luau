@@ -170,7 +170,7 @@ local function seat(player)
     local share = 1
     if run.phase == "fall" then share = math.max(0, math.min(1, (run.endsAt - now) / HZ / run.fall)) end
     local x = run.pad * 4 - 10 + run.col * shared.RUN * share
-    local y = shared.GROUND + 0.96 + math.ceil(run.step * share) * shared.RISE -- by eye: 1.06 left the feet floating
+    local y = shared.GROUND + 0.96 + math.ceil(math.min(run.step, shared.CEIL) * share) * shared.RISE -- by eye: 1.06 left the feet floating
     -- After a mistake they hang in the air on the wrong side, before the fall or
     -- before a halo puts them back.
     if run.hover and now < run.hover or run.phase == "fall" and share == 1 then

@@ -9,4 +9,5 @@ shared.GROUND = 1.5 -- height of the island, from tools/map.mjs
 -- Metres between steps, sideways and up. Two steps up must clear the climber's head.
 shared.RUN = 1.2
 shared.RISE = 1.1
+shared.CEIL = 200 -- steps before the climb stops gaining real height: the sky ends a little under 300 m up
 shared.PAD_Z = -5 -- the row of pads, as in the map's locations
