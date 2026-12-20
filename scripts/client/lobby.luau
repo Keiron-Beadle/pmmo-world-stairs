@@ -7,7 +7,15 @@ local gold = "ffe14a"
 hook.Add("Draw", "Stairs.stats", function()
     local game = view.data
     if not game.nCoins then return end
-    if game.run and view.width < 760 then return end -- no room beside the step counter
+    -- The game allows client scripts 2 ms a frame, and a climb needs most of it,
+    -- so on the stairs the card shrinks to the two numbers that change.
+    if game.run then
+        if view.width < 760 then return end -- no room beside the step counter
+        draw.rect(16, 92, 190, 34, ink)
+        draw.text(28, 116, game.nCoins, 18, gold)
+        draw.text(110, 116, game.nGems, 18, "d38cff")
+        return
+    end
     local x = 16
     local y = 92
     draw.rect(x, y, 312, 104, ink)
@@ -86,7 +94,7 @@ hook.Add("Click", "Stairs.shop", function(menu, button)
 end)
 
 hook.Add("DrawWorld", "Stairs.signs", function(entity)
-    if entity.distance > 18 then return end
+    if entity.distance > 14 or view.data.run then return end -- signs cost script time every frame
     if entity.Lines then
         -- World panels always face the camera, so the sign is a board on one
         -- post that reads as turning towards whoever looks at it.
@@ -100,20 +108,15 @@ hook.Add("DrawWorld", "Stairs.signs", function(entity)
         if not lines.n1 then draw.text(10, 58, "No climbs yet. Be the first!", 14, white) end
         draw.rect(0, 36, 320, 15, "ffffff10")
         draw.rect(0, 66, 320, 15, "ffffff10")
-        draw.text(10, 33, lines.n1 and "1" or "", 13, gold)
-        draw.text(34, 33, lines.n1 or "", 13, gold)
+        draw.text(10, 33, lines.n1 or "", 13, gold)
         draw.text(262, 33, lines.s1 or "", 13, gold)
-        draw.text(10, 48, lines.n2 and "2" or "", 13, "c9d1d9")
-        draw.text(34, 48, lines.n2 or "", 13, white)
+        draw.text(10, 48, lines.n2 or "", 13, white)
         draw.text(262, 48, lines.s2 or "", 13, white)
-        draw.text(10, 63, lines.n3 and "3" or "", 13, "d99a6c")
-        draw.text(34, 63, lines.n3 or "", 13, white)
+        draw.text(10, 63, lines.n3 or "", 13, white)
         draw.text(262, 63, lines.s3 or "", 13, white)
-        draw.text(10, 78, lines.n4 and "4" or "", 13, "a9b2bd")
-        draw.text(34, 78, lines.n4 or "", 13, white)
+        draw.text(10, 78, lines.n4 or "", 13, white)
         draw.text(262, 78, lines.s4 or "", 13, white)
-        draw.text(10, 93, lines.n5 and "5" or "", 13, "a9b2bd")
-        draw.text(34, 93, lines.n5 or "", 13, white)
+        draw.text(10, 93, lines.n5 or "", 13, white)
         draw.text(262, 93, lines.s5 or "", 13, white)
     elseif entity.Shop then
         draw.billboard(3, 2)

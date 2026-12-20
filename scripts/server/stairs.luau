@@ -70,7 +70,7 @@ local function publish()
     local fields, lines = {}, {}
     for i, entry in ipairs(top) do
         fields["name" .. i], fields["score" .. i] = entry.name, entry.score
-        lines["n" .. i], lines["s" .. i] = entry.name, "" .. entry.score -- numbers go as text
+        lines["n" .. i], lines["s" .. i] = i .. "   " .. entry.name, "" .. entry.score -- numbers go as text
     end
     local board = ecs.find("board")
     if board then

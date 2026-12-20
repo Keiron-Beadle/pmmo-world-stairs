@@ -48,7 +48,7 @@ class Client {
     });
     this.cameras = 0;
     const camera = toTable({ shake: (a, t) => { num(a, t); this.fx.shake = (this.fx.shake ?? 0) + 1; }, set: (...v) => { assert.equal(v.length, 7); num(...v); this.cameras++; } }), input = toTable({ lock() {} });
-    const table = toTable({ insert(t, v) { if (t.length < 96) t.set(t.length + 1, v); } });
+    const table = toTable({ insert(t, v) { if (t.length < 96) t.set(t.length + 1, v); }, clear(t) { t.map.clear(); } });
     this.models = []; this.sounds = []; this.bursts = 0; this.fx = {};
     const scene = toTable({ model: (id, model, x, y, z, yaw) => { num(x, y, z, yaw); assert.ok(world.files.includes(`models/${model}.json`), `model ${model}`); this.models.push({ id, model, x, y }); }, burst: (x, y, z, c) => { num(x, y, z); color(c); this.bursts++; }, ...Object.fromEntries(['particles', 'light', 'trail', 'beam'].map(kind => [kind, (...a) => { if (kind === 'trail') assert.equal(typeof a.shift(), 'string'); const o = fromTable(a.pop()); color(o.color); num(o.size, o.lifetime); assert.ok(o.lifetime <= 2); for (const pt of a) { const q = fromTable(pt); num(q.x, q.y, q.z); } this.fx[kind] = (this.fx[kind] ?? 0) + 1; if (kind === 'particles') this.bursts++; }])), hidePlayers: () => { this.hidden = true; } });
     const audio = toTable({ play: clip => { assert.ok(world.files.includes(`audio/${clip}.wav`), `clip ${clip}`); this.sounds.push(clip); } });
@@ -280,7 +280,7 @@ test('lobby records sort, cap at five, persist and are announced', () => {
   ['B', 'C', 'D', 'E'].forEach((n, i) => g.join(n, { best: 10 + i })); g.step(HZ);
   const board = g.entities.get('board').data.get('Board');
   assert.deepEqual([1, 2, 3, 4, 5].map(i => board[`score${i}`]), [50, 40, 13, 12, 11]);
-  const sign = p.client; sign.drawn = [];
+  const sign = g.players.at(-1).client; sign.frame(); sign.drawn = []; // someone in the lobby: climbers skip the signs
   sign.hooks.fire('DrawWorld', toTable({ id: 'board', distance: 5, Lines: g.entities.get('board').data.get('Lines') }));
   assert.deepEqual(sign.drawn.map(d => d.text).filter(t => /^\d\d+$/.test(t)), ['50', '40', '13', '12', '11']); assert.ok(sign.drawn.some(d => d.text === 'TOP CLIMBS'));
   sign.hooks.fire('DrawWorld', toTable({ id: 'shop', distance: 5, Shop: { open: true } }));
