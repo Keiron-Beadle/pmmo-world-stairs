@@ -1,6 +1,0 @@
-{
-  "version": 1,
-  "screen": "index.html",
-  "toScreen": ["hud", "menu"],
-  "fromScreen": ["screen.ready", "menu.close", "shop.buy"]
-}

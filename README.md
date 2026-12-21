@@ -16,7 +16,3 @@ At a pad, keys **1** to **4** buy an elevator to 250, 500, 750 or 1,000 steps fo
 Stamina, prices, and zones are at the top of `scripts/server/stairs.luau`. The island map comes from `node tools/map.mjs`. Fall times are in `scripts/shared/rules.luau`.
 
 Run the checks with `node --test tests/stairs.test.mjs`. They use a mock of the engine, so playtest after changes too.
-
-## Interface
-
-The screen is a web page in `ui/`, fed by `scripts/client/climb.luau`. The server operator has to enable web UI for this repository. To look at it without the game, serve this folder (`python -m http.server`) and open `/tests/ui.html`.

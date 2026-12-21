@@ -343,43 +343,129 @@ hook.Add("Render", "Stairs.scene", function(dt)
     end
 end)
 
--- Everything the screen shows, sent whole up to 20 times a second. ui/main.js
--- lays it out and plays the pop-up animations when sparkle or bless start over.
-local function present()
+-- The screen. Widgets are made once here and updated in Present.
+local ink = "#10142bed"
+local white = "#f1f3f5"
+local gold = "#ffe14a"
+local purple = "#d38cff"
+local grey = "#a9b2bd"
+local root = ui.node(ui.hud(), {width = ui.percent(100), height = ui.percent(100)})
+
+local stats = ui.node(root, {positionType = "absolute", top = ui.px(16), left = ui.px(16), flexDirection = "column", padding = ui.px(12), gap = ui.px(6), backgroundColor = ink, borderRadius = ui.px(6)})
+local purse = ui.node(stats, {gap = ui.px(24)})
+local coinsText = ui.text(purse, {fontSize = 22, color = gold})
+local gemsText = ui.text(purse, {fontSize = 22, color = purple})
+local bestText = ui.text(purse, {fontSize = 22, color = white})
+local staminaText = ui.text(stats, {fontSize = 12, color = grey})
+local recordText = ui.text(stats, {fontSize = 12, color = "#7be36b"})
+
+local board = ui.node(root, {positionType = "absolute", top = ui.px(16), right = ui.px(16), width = ui.px(280), flexDirection = "column", padding = ui.px(10), gap = ui.px(3), backgroundColor = ink, borderRadius = ui.px(6)})
+ui.text(board, {text = "TOP CLIMBS", fontSize = 14, color = gold})
+local none = ui.text(board, {text = "No climbs yet. Be the first!", fontSize = 14, color = white})
+local row1 = ui.node(board, {justifyContent = "spaceBetween"})
+local n1 = ui.text(row1, {fontSize = 14, color = gold})
+local s1 = ui.text(row1, {fontSize = 14, color = gold})
+local row2 = ui.node(board, {justifyContent = "spaceBetween"})
+local n2 = ui.text(row2, {fontSize = 14, color = white})
+local s2 = ui.text(row2, {fontSize = 14, color = white})
+local row3 = ui.node(board, {justifyContent = "spaceBetween"})
+local n3 = ui.text(row3, {fontSize = 14, color = white})
+local s3 = ui.text(row3, {fontSize = 14, color = white})
+local row4 = ui.node(board, {justifyContent = "spaceBetween"})
+local n4 = ui.text(row4, {fontSize = 14, color = white})
+local s4 = ui.text(row4, {fontSize = 14, color = white})
+local row5 = ui.node(board, {justifyContent = "spaceBetween"})
+local n5 = ui.text(row5, {fontSize = 14, color = white})
+local s5 = ui.text(row5, {fontSize = 14, color = white})
+
+local climb = ui.node(root, {positionType = "absolute", top = ui.px(12), left = ui.percent(50), translateX = ui.percent(-50), flexDirection = "column", alignItems = "center", gap = ui.px(6)})
+local countText = ui.text(climb, {fontSize = 58, color = white})
+local bar = ui.meter(climb, {width = ui.px(300), height = ui.px(10), value = 1, maximum = 1, color = "#8df06a", backgroundColor = "#14102cb0"})
+local gain = ui.text(root, {positionType = "absolute", left = ui.percent(50), translateX = ui.percent(-50), top = ui.percent(62), fontSize = 34, color = gold})
+local banner = ui.text(root, {positionType = "absolute", left = ui.percent(50), translateX = ui.percent(-50), top = ui.percent(28), fontSize = 34, color = "#ffe680"})
+local hint = ui.text(root, {positionType = "absolute", left = ui.percent(50), translateX = ui.percent(-50), bottom = ui.px(16), fontSize = 16, padding = ui.px(10), color = white, backgroundColor = ink})
+local prompt = ui.node(root, {positionType = "absolute", left = ui.percent(50), translateX = ui.percent(-50), top = ui.percent(54), flexDirection = "column", padding = ui.px(12), gap = ui.px(6), backgroundColor = ink, borderRadius = ui.px(6)})
+local action = ui.text(prompt, {fontSize = 15, color = white})
+local lift1 = ui.text(prompt, {fontSize = 13, color = gold})
+local lift2 = ui.text(prompt, {fontSize = 13, color = gold})
+local lift3 = ui.text(prompt, {fontSize = 13, color = gold})
+local lift4 = ui.text(prompt, {fontSize = 13, color = gold})
+local jolt = ui.node(root, {positionType = "absolute", top = ui.px(0), left = ui.px(0), width = ui.percent(100), height = ui.percent(100), backgroundColor = "#ff3b3030"})
+
+hook.Add("Present", "Stairs.hud", function()
     local game = view.data
     local target = view.target
     local climbing = game.run == run
     local share = 1
-    local hint = ""
-    local prompt = ""
+    local hintText = ""
+    local promptText = ""
     local pad = false
     if climbing then
         if not held and not failed and game.limit > 0 then share = math.clamp(left / game.limit, 0, 1) end
         if game.ride then
-            hint = "Riding the elevator..."
+            hintText = "Riding the elevator..."
         elseif held and step > 0 then
-            hint = "Jump when you are ready:  [Space]  or  [Shift]"
+            hintText = "Jump when you are ready:  [Space]  or  [Shift]"
         elseif step < 6 or failed then
-            hint = "[Space]  Jump ahead      [Shift]  Turn and jump      [X]  Get off"
+            hintText = "[Space]  Jump ahead      [Shift]  Turn and jump      [X]  Get off"
         end
     elseif target and target.distance <= shared.REACH then
         if target.Shop then
-            prompt = "[E]   Open the shop"
+            promptText = "[E]   Open the shop"
         elseif target.Pad then
-            prompt = "[E]   Climb the stairs"
+            promptText = "[E]   Climb the stairs"
             pad = true
         end
     end
-    ui.send("hud", {
-        climbing = climbing, count = game.count, share = share, hint = hint,
-        gain = gemmed and game.gems or game.gain, gem = gemmed, sparkle = sparkle, bless = bless,
-        failed = failed, falling = drop > 0,
-        coins = game.nCoins, gems = game.nGems, best = game.nBest, stamina = game.stamina, record = game.record,
-        prompt = prompt, pad = pad, lift1 = game.lift1, lift2 = game.lift2, lift3 = game.lift3, lift4 = game.lift4,
-        offer = game.offer, affordable = game.affordable == true, haloOffer = game.haloOffer, haloOk = game.haloOk == true,
-        n1 = game.n1, s1 = game.s1, n2 = game.n2, s2 = game.s2, n3 = game.n3, s3 = game.s3,
-        n4 = game.n4, s4 = game.s4, n5 = game.n5, s5 = game.s5,
-    })
-end
-hook.Add("Present", "Stairs.hud", present)
-ui.receive("screen.ready", present)
+    local lobby = not climbing
+
+    stats.visible = game.nCoins ~= nil
+    coinsText.text = "COINS  " .. (game.nCoins or "")
+    gemsText.text = "GEMS  " .. (game.nGems or "")
+    bestText.text = "BEST  " .. (game.nBest or "")
+    bestText.visible = lobby
+    staminaText.text = game.stamina or ""
+    staminaText.visible = lobby
+    recordText.text = game.record or ""
+    recordText.visible = lobby
+
+    board.visible = lobby and game.nCoins ~= nil
+    none.visible = game.n1 == nil
+    n1.text = game.n1 or ""
+    s1.text = game.s1 or ""
+    n2.text = game.n2 or ""
+    s2.text = game.s2 or ""
+    n3.text = game.n3 or ""
+    s3.text = game.s3 or ""
+    n4.text = game.n4 or ""
+    s4.text = game.s4 or ""
+    n5.text = game.n5 or ""
+    s5.text = game.s5 or ""
+
+    climb.visible = climbing
+    countText.text = game.count or ""
+    bar.value = share
+    bar.color = share < 0.35 and "#ff5a4f" or "#8df06a"
+    -- The pick-up total drifts up and goes; sparkle runs 0 to 1 in under a second.
+    gain.visible = climbing and sparkle < 1 and not failed
+    gain.text = (gemmed and game.gems or game.gain) or ""
+    gain.color = gemmed and purple or gold
+    gain.top = ui.percent(62 - sparkle * 5)
+    banner.visible = climbing and (drop > 0 or bless < 1)
+    banner.text = drop > 0 and "Falling!" or "Second chance!"
+    banner.color = drop > 0 and "#ff8a80" or "#ffe680"
+    hint.visible = hintText ~= ""
+    hint.text = hintText
+    jolt.visible = climbing and failed and drop == 0
+
+    prompt.visible = promptText ~= ""
+    action.text = promptText
+    lift1.text = pad and game.lift1 or ""
+    lift2.text = pad and game.lift2 or ""
+    lift3.text = pad and game.lift3 or ""
+    lift4.text = pad and game.lift4 or ""
+    lift1.visible = lift1.text ~= ""
+    lift2.visible = lift2.text ~= ""
+    lift3.visible = lift3.text ~= ""
+    lift4.visible = lift4.text ~= ""
+end)
