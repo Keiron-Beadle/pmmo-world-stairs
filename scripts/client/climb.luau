@@ -343,50 +343,43 @@ hook.Add("Render", "Stairs.scene", function(dt)
     end
 end)
 
-hook.Add("Draw", "Stairs.climb", function()
+-- Everything the screen shows, sent whole up to 20 times a second. ui/main.js
+-- lays it out and plays the pop-up animations when sparkle or bless start over.
+local function present()
     local game = view.data
-    if not game.run or game.run ~= run then return end
-    local w = view.width
-    local h = view.height
-    local cx = w / 2
-
-    if sparkle < 1 and not failed then
-        draw.opacity(1 - sparkle * sparkle)
-        local gain = gemmed and game.gems or game.gain
-        draw.text(cx - 97, h * 0.66 - sparkle * 30 + 3, gain, 34, "00000080")
-        draw.text(cx - 100, h * 0.66 - sparkle * 30, gain, 34, gemmed and "d38cff" or "ffe14a")
-        draw.opacity(1)
-    end
-
-    -- Step count, stamina and help.
-    local wide = 16
-    if step >= 10 then wide = 32 end
-    if step >= 100 then wide = 48 end
-    if step >= 1000 then wide = 64 end
+    local target = view.target
+    local climbing = game.run == run
     local share = 1
-    if not held and not failed then share = math.clamp(left / game.limit, 0, 1) end
-    local top = 0 -- narrow screens have the game's own panels along the top
-    if w < 760 then top = 68 end
-    draw.text(cx - wide + 3, top + 69, game.count, 58, "00000050")
-    draw.text(cx - wide, top + 66, game.count, 58, "ffffff")
-    draw.rect(cx - 154, top + 82, 308, 18, "14102cb0")
-    draw.rect(cx - 150, top + 86, 300 * share, 10, share < 0.35 and "ff5a4f" or "8df06a")
-    if bless < 1 then
-        draw.opacity(1 - bless * bless)
-        draw.text(cx - 118, h * 0.3, "Second chance!", 34, "ffe680")
-        draw.opacity(1)
+    local hint = ""
+    local prompt = ""
+    local pad = false
+    if climbing then
+        if not held and not failed and game.limit > 0 then share = math.clamp(left / game.limit, 0, 1) end
+        if game.ride then
+            hint = "Riding the elevator..."
+        elseif held and step > 0 then
+            hint = "Jump when you are ready:  [Space]  or  [Shift]"
+        elseif step < 6 or failed then
+            hint = "[Space]  Jump ahead      [Shift]  Turn and jump      [X]  Get off"
+        end
+    elseif target and target.distance <= shared.REACH then
+        if target.Shop then
+            prompt = "[E]   Open the shop"
+        elseif target.Pad then
+            prompt = "[E]   Climb the stairs"
+            pad = true
+        end
     end
-    if drop > 0 then
-        draw.text(cx - 52, h * 0.3, "Falling!", 30, "ff8a80")
-    elseif game.ride then
-        draw.text(cx - 96, h - 28, "Riding the elevator...", 18, "ffd92e")
-    elseif held and step > 0 then
-        draw.text(cx - 180, h - 28, "Jump when you are ready:  [Space]  or  [Shift]", 18, "ffd92e")
-    elseif step < 6 or failed then
-        draw.rect(cx - 236, h - 52, 472, 36, "14102cb0")
-        draw.text(cx - 240, h - 28, "[Space]  Jump ahead      [Shift]  Turn and jump      [X]  Get off", 16, "ffffff")
-    end
-
-    -- A red jolt on a miss.
-    if failed and drop == 0 then draw.rect(0, 0, w, h, "ff3b3030") end
-end)
+    ui.send("hud", {
+        climbing = climbing, count = game.count, share = share, hint = hint,
+        gain = gemmed and game.gems or game.gain, gem = gemmed, sparkle = sparkle, bless = bless,
+        failed = failed, falling = drop > 0,
+        coins = game.nCoins, gems = game.nGems, best = game.nBest, stamina = game.stamina, record = game.record,
+        prompt = prompt, pad = pad, lift1 = game.lift1, lift2 = game.lift2, lift3 = game.lift3, lift4 = game.lift4,
+        offer = game.offer, affordable = game.affordable == true, haloOffer = game.haloOffer, haloOk = game.haloOk == true,
+        n1 = game.n1, s1 = game.s1, n2 = game.n2, s2 = game.s2, n3 = game.n3, s3 = game.s3,
+        n4 = game.n4, s4 = game.s4, n5 = game.n5, s5 = game.s5,
+    })
+end
+hook.Add("Present", "Stairs.hud", present)
+ui.receive("screen.ready", present)

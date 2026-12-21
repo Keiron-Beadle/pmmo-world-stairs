@@ -1,0 +1,48 @@
+<html lang="en">
+<head><link rel="stylesheet" href="style.css"/></head>
+<body>
+  <main id="hud">
+    <section id="stats">
+      <div class="coin"><small>COINS</small><b id="coins"></b></div>
+      <div class="gem"><small>GEMS</small><b id="gems"></b></div>
+      <div class="lobby"><small>YOUR BEST</small><b id="best"></b></div>
+      <footer class="lobby"><span id="stamina"></span><span id="record"></span></footer>
+    </section>
+    <section id="top" class="lobby">
+      <h2>TOP CLIMBS <small>STEPS</small></h2>
+      <p id="none"></p>
+      <ol>
+        <li><span id="n1"></span><b id="s1"></b></li>
+        <li><span id="n2"></span><b id="s2"></b></li>
+        <li><span id="n3"></span><b id="s3"></b></li>
+        <li><span id="n4"></span><b id="s4"></b></li>
+        <li><span id="n5"></span><b id="s5"></b></li>
+      </ol>
+    </section>
+    <section id="climb" class="run">
+      <b id="count"></b>
+      <progress id="left" max="1" aria-label="Stamina"></progress>
+    </section>
+    <div id="gain" class="run"></div>
+    <div id="banner" class="run"></div>
+    <div id="hint" class="run"></div>
+    <section id="prompt" class="lobby">
+      <b id="action"></b>
+      <div id="lifts"><span id="lift1"></span><span id="lift2"></span><span id="lift3"></span><span id="lift4"></span></div>
+    </section>
+    <div id="jolt" hidden="hidden"></div>
+  </main>
+  <section id="shop" role="dialog" aria-modal="true" aria-label="Upgrade shop" hidden="hidden">
+    <div id="card">
+      <h2 id="level"></h2>
+      <p>More time on every step.</p>
+      <p id="purse"><span class="coin" id="purse1"></span><span class="gem" id="purse2"></span></p>
+      <button id="buy1"></button>
+      <p>Halo: a 1 in 4 chance to survive a mistake.</p>
+      <button id="buy2"></button>
+      <button id="close">Close</button>
+    </div>
+  </section>
+  <script src="main.js"></script>
+</body>
+</html>

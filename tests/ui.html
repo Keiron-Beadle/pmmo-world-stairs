@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- A stand-in for the game, to look at ui/ in a browser: serve the repository
+     folder (python -m http.server) and open /tests/ui.html. Not part of the world. -->
+<html><head><meta charset="utf-8"><title>Stairs UI preview</title>
+<link rel="stylesheet" href="../ui/style.css">
+<style>body{margin:0;height:100vh;background:linear-gradient(#7fb0e0,#4f7d56)}#states{position:fixed;bottom:4rem;right:1rem;z-index:9;display:grid;gap:4px}</style></head>
+<body><div id="world"></div><div id="states"></div>
+<script>
+const handlers = {}, sent = [];
+const fire = (name, data) => (handlers[name] || []).forEach(f => f(data));
+const ui = { receive: (n, f) => (handlers[n] ??= []).push(f), send: (n, d) => { sent.push(n); if (n === 'menu.close') fire('menu', { name: '' }); } };
+const lobby = { climbing: false, share: 1, sparkle: 1, bless: 1, hint: '', prompt: '', pad: false, coins: '1240', gems: '7', best: '312', stamina: 'Stamina level 4', record: 'Record  812  Keigo',
+  offer: 'Upgrade for 40 coins', affordable: true, haloOffer: 'Halo for 25 gems', haloOk: false, lift1: '[1]   Elevator to 250   100 coins',
+  n1: '1   Keigo', s1: '812', n2: '2   Brickwall', s2: '640', n3: '3   A very long player name indeed', s3: '55' };
+const climb = { ...lobby, climbing: true, count: '128', share: 0.6, gain: 'COINS  +12', hint: '' };
+const states = {
+  lobby, 'at pad': { ...lobby, prompt: '[E]   Climb the stairs', pad: true }, 'empty board': { ...lobby, n1: undefined, n2: undefined, n3: undefined },
+  climb, 'first steps': { ...climb, count: '3', share: 1, hint: '[Space]  Jump ahead      [Shift]  Turn and jump      [X]  Get off' },
+  pickup: { ...climb, sparkle: 0, share: 0.3 }, gem: { ...climb, sparkle: 0, gem: true, gain: 'GEMS  +1' },
+  failed: { ...climb, failed: true }, falling: { ...climb, failed: true, falling: true, count: '77' }, rescued: { ...climb, bless: 0 },
+};
+fetch('../ui/index.html').then(r => r.text()).then(page => {
+  if (new DOMParser().parseFromString(page, 'application/xml').querySelector('parsererror')) throw new Error('index.html is not well-formed XML');
+  document.getElementById('world').innerHTML = page.slice(page.indexOf('<body>') + 6, page.indexOf('<script'));
+  const script = document.createElement('script'); script.src = '../ui/main.js';
+  script.onload = () => { fire('menu', { name: '' }); fire('hud', lobby); };
+  document.body.append(script);
+  for (const [name, state] of Object.entries(states)) { const b = document.createElement('button'); b.textContent = name; b.onclick = () => { fire('hud', { ...state, sparkle: 1, bless: 1 }); fire('hud', state); }; document.getElementById('states').append(b); }
+  const b = document.createElement('button'); b.textContent = 'shop'; b.onclick = () => fire('menu', { name: 'shop' }); document.getElementById('states').append(b);
+});
+</script></body></html>

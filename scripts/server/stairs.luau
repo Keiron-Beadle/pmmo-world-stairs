@@ -67,15 +67,13 @@ local function place(id, tag, x, z, yaw, width, height)
 end
 
 local function publish()
-    local fields, lines = {}, {}
+    local fields = {}
     for i, entry in ipairs(top) do
         fields["name" .. i], fields["score" .. i] = entry.name, entry.score
-        lines["n" .. i], lines["s" .. i] = i .. "   " .. entry.name, "" .. entry.score -- numbers go as text
     end
     local board = ecs.find("board")
     if board then
         board:set("Board", fields)
-        board:set("Lines", lines)
     end
 end
 
@@ -402,6 +400,10 @@ local function viewOf(profile, run)
             haloOffer = profile.halo == 1 and "Halo owned" or "Halo for " .. rules.halo_cost .. " gems",
             haloOk = profile.halo == 0 and profile.gems >= rules.halo_cost,
         }
+        -- The top climbs, for the list on screen in the lobby. Numbers go as text.
+        for i, entry in ipairs(top) do
+            idle["n" .. i], idle["s" .. i] = i .. "   " .. entry.name, "" .. entry.score
+        end
         for floor = 1, 4 do
             local goal = floor * rules.lift_every
             if profile.best >= goal then

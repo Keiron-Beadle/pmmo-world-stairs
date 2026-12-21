@@ -4,7 +4,6 @@
   "entry_map": "summit",
   "max_players": 16,
   "files": [
-    "hud.json",
     "models/pad.json",
     "models/shop.json",
     "models/board.json",
@@ -31,6 +30,10 @@
     "scripts/shared/rules.luau",
     "scripts/server/stairs.luau",
     "scripts/client/climb.luau",
-    "scripts/client/lobby.luau"
+    "scripts/client/lobby.luau",
+    "ui/manifest.json",
+    "ui/index.html",
+    "ui/style.css",
+    "ui/main.js"
   ]
 }

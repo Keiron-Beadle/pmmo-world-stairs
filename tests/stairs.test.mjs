@@ -11,6 +11,7 @@ const root = new URL('../', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
 const json = path => JSON.parse(read(path));
 const world = json('world.json');
+const MANIFEST = json('ui/manifest.json');
 const coinsOf = p => +p.view.wallet.match(/Coins  (\d+)/)[1], bestOf = p => +p.view.wallet.match(/best  (\d+)/)[1], levelOf = p => +p.view.stamina.match(/level (\d+)/)[1];
 const HZ = 60, bytes = s => Buffer.byteLength(s), ID = /^[A-Za-z0-9_-]{1,64}$/;
 const CLIENT = ['scripts/shared/rules.luau', 'scripts/client/climb.luau', 'scripts/client/lobby.luau'];
@@ -35,33 +36,28 @@ function makeHooks() {
 class Client {
   constructor(send) {
     this.hooks = makeHooks(); this.view = toTable({ data: {}, items: {}, saved: {}, now: 0, width: 1280, height: 720 });
-    this.drawn = []; this.maxOps = 0; this.send = send; this.menu = null;
+    this.hud = {}; this.screen = {}; this.send = send; this.menu = null;
     const num = (...v) => v.forEach(x => assert.ok(Number.isFinite(x), `bad number ${x}`));
     const color = c => assert.match(c, /^([0-9a-f]{6}|[0-9a-f]{8})$/);
-    const op = (kind, text = '', box) => this.drawn.push({ kind, text, box });
-    const draw = toTable({
-      rect(x, y, w, h, c) { num(x, y, w, h); color(c); op('rect', '', [x + w / 2, y, w, c]); },
-      circle(x, y, r, c) { num(x, y, r); color(c); op('circle'); },
-      text(x, y, t, s, c) { num(x, y, s); assert.equal(typeof t, 'string'); color(c); op('text', t); },
-      button(id, x, y, w, h, label, f, t, on) { num(x, y, w, h); color(f); color(t); assert.equal(typeof on, 'boolean'); op('button', `${id}:${label}:${on}`); },
-      billboard: num, opacity: a => { num(a); assert.ok(a >= 0 && a <= 1); },
-    });
     this.cameras = 0;
     const camera = toTable({ shake: (a, t) => { num(a, t); this.fx.shake = (this.fx.shake ?? 0) + 1; }, set: (...v) => { assert.equal(v.length, 7); num(...v); this.cameras++; } }), input = toTable({ lock() {} });
     const table = toTable({ insert(t, v) { if (t.length < 96) t.set(t.length + 1, v); }, clear(t) { t.map.clear(); } });
     this.models = []; this.sounds = []; this.bursts = 0; this.fx = {};
     const scene = toTable({ model: (id, model, x, y, z, yaw) => { num(x, y, z, yaw); assert.ok(world.files.includes(`models/${model}.json`), `model ${model}`); this.models.push({ id, model, x, y }); }, burst: (x, y, z, c) => { num(x, y, z); color(c); this.bursts++; }, ...Object.fromEntries(['particles', 'light', 'trail', 'beam'].map(kind => [kind, (...a) => { if (kind === 'trail') assert.equal(typeof a.shift(), 'string'); const o = fromTable(a.pop()); color(o.color); num(o.size, o.lifetime); assert.ok(o.lifetime <= 2); for (const pt of a) { const q = fromTable(pt); num(q.x, q.y, q.z); } this.fx[kind] = (this.fx[kind] ?? 0) + 1; if (kind === 'particles') this.bursts++; }])), hidePlayers: () => { this.hidden = true; } });
     const audio = toTable({ play: clip => { assert.ok(world.files.includes(`audio/${clip}.wav`), `clip ${clip}`); this.sounds.push(clip); } });
-    const ui = toTable({ open: m => { this.menu = m; }, close: () => { this.menu = null; } }), net = toTable({ start: n => { this.message = { name: n, values: [], bits: 0 }; }, writeUInt: (v, bits) => { assert.ok(Number.isInteger(v) && v >= 0, `unsigned ${v}`); this.message.values.push(v); this.message.bits += bits; }, writeBool: v => { this.message.values.push(v === true); this.message.bits += 1; }, send: () => { send(this.message.name, this.message, true); return true; } }); // the live game rejects ui.send
-    const shared = new Table(), globals = { shared, view: this.view, draw, ui, net, camera, input, table, ipairs, scene, audio, hook: this.hooks.table, math: toTable(math) };
+    // The screen: only names the manifest declares, and only plain values.
+    const ui = toTable({
+      send: (name, t) => { assert.ok(MANIFEST.toScreen.includes(name), `undeclared ${name}`); const o = fromTable(t); for (const [k, v] of Object.entries(o)) { assert.ok(['string', 'boolean'].includes(typeof v) || Number.isFinite(v), `${name}.${k} is ${v}`); } if (name === 'menu') this.menu = o.name || null; else this[name] = o; },
+      receive: (name, fn) => { assert.ok(MANIFEST.fromScreen.includes(name), `undeclared ${name}`); this.screen[name] = fn; },
+    }), net = toTable({ start: n => { this.message = { name: n, values: [], bits: 0 }; }, writeUInt: (v, bits) => { assert.ok(Number.isInteger(v) && v >= 0, `unsigned ${v}`); this.message.values.push(v); this.message.bits += bits; }, writeBool: v => { this.message.values.push(v === true); this.message.bits += 1; }, send: () => { send(this.message.name, this.message, true); return true; } });
+    const shared = new Table(), globals = { shared, view: this.view, ui, net, camera, input, table, ipairs, scene, audio, hook: this.hooks.table, math: toTable(math) };
     this.tokens = CLIENT.reduce((n, f) => n + run(read(f), globals, { client: true }), 0);
   }
-  frame(event = 'Draw', arg) {
-    this.drawn = []; this.models = []; this.hidden = false; this.hooks.fire('Update', 1 / HZ); this.hooks.fire('Render', 1 / HZ); this.hooks.fire(event, arg);
+  // One frame. Returns what the screen was sent.
+  frame() {
+    this.models = []; this.hidden = false; this.hooks.fire('Update', 1 / HZ); this.hooks.fire('Render', 1 / HZ); this.hooks.fire('Present');
     assert.ok(this.models.length <= 16, `${this.models.length} local models`); assert.equal(new Set(this.models.map(m => m.id)).size, this.models.length);
-    this.maxOps = Math.max(this.maxOps, this.drawn.length);
-    assert.ok(this.drawn.length <= 64, `${this.drawn.length} draw calls`);
-    return this.drawn.map(d => d.text).filter(Boolean);
+    return this.hud;
   }
   // Direction of the next step as drawn, or undefined when no stairs are visible.
   next() {
@@ -71,7 +67,7 @@ class Client {
   }
   // The local step models as [x, y], fixed in the world.
   steps() { this.frame(); return this.models.filter(m => m.model.startsWith('step')).map(m => [m.x, m.y]); }
-  shown() { const texts = this.frame(); if (this.view.get('data').get('run') === undefined) return undefined; const t = texts.find(t => /^\d+$/.test(t)); return t === undefined ? undefined : +t; }
+  shown() { const h = this.frame(); return h.climbing ? +h.count : undefined; }
 }
 
 class Game {
@@ -177,7 +173,7 @@ test('a wrong key hangs, falls, then starts a new staircase within four seconds'
   g.step(10);
   const serial = p.view.run;
   g.press(p, b.key(false));
-  p.client.frame(); assert.ok(p.client.drawn.some(d => d.box?.[3].startsWith('ff3b30')), 'failure shows at once'); assert.equal(p.client.sounds.at(-1), 'fail'); assert.equal(p.client.fx.shake, 1);
+  { const h = p.client.frame(); assert.ok(h.failed && !h.falling, 'failure shows at once'); } assert.equal(p.client.sounds.at(-1), 'fail'); assert.equal(p.client.fx.shake, 1);
   g.step(10); assert.equal(p.view.phase, 'fall');
   g.press(p, 'F'); g.step(5); assert.equal(p.view.step, 100, 'keys do nothing while falling');
   g.step(4 * HZ);
@@ -248,13 +244,13 @@ test('coins, the shop and saving', () => {
     assert.equal(coinsOf(p), expected);
   }
   assert.ok(expected >= 15 && expected < 150, `${expected} coins in 300 steps`); assert.ok(gems >= 3, `${gems} gems`); assert.equal(+p.view.wallet.match(/Gems  (\d+)/)[1], gems); assert.equal(p.view.gems, `GEMS  +${gems}`);
-  assert.ok(p.client.frame().includes(`COINS  +${expected}`) || p.view.gain === `COINS  +${expected}`); assert.ok(p.client.sounds.includes('coin') && p.client.sounds.includes('gem') && p.client.bursts > 5);
+  assert.equal(p.view.gain, `COINS  +${expected}`); assert.ok(p.client.sounds.includes('coin') && p.client.sounds.includes('gem') && p.client.bursts > 5);
   g.hooks.fire('Request', g.api(p), 'stamina'); g.step(); assert.equal(levelOf(p), 1, 'no shopping mid-climb');
   g.press(p, 'X'); g.step(4);
   assert.deepEqual(p.store, { money: expected, best: 300, gems });
   g.press(p, 'E', 'shop'); assert.equal(p.client.menu, 'shop');
-  assert.ok(p.client.frame('DrawMenu', 'shop').some(t => /^stamina:Upgrade for 10 coins:true/.test(t)));
-  p.client.hooks.fire('Click', 'shop', 'stamina'); g.step(2);
+  { const h = p.client.frame(); assert.equal(h.offer, 'Upgrade for 10 coins'); assert.equal(h.affordable, true); }
+  p.client.screen['shop.buy'](toTable({ item: 'stamina' })); g.step(2);
   assert.equal(p.store.level, 2); assert.equal(p.store.money, expected - 10);
   g.hooks.fire('Request', g.api(p), 'nonsense');
   const poor = g.join('Bo'); g.hooks.fire('Request', g.api(poor), 'stamina'); g.step(); assert.equal(levelOf(poor), 1);
@@ -280,10 +276,9 @@ test('lobby records sort, cap at five, persist and are announced', () => {
   ['B', 'C', 'D', 'E'].forEach((n, i) => g.join(n, { best: 10 + i })); g.step(HZ);
   const board = g.entities.get('board').data.get('Board');
   assert.deepEqual([1, 2, 3, 4, 5].map(i => board[`score${i}`]), [50, 40, 13, 12, 11]);
-  const sign = g.players.at(-1).client; sign.frame(); sign.drawn = []; // someone in the lobby: climbers skip the signs
-  sign.hooks.fire('DrawWorld', toTable({ id: 'board', distance: 5, Lines: g.entities.get('board').data.get('Lines') }));
-  assert.deepEqual(sign.drawn.map(d => d.text).filter(t => /^\d\d+$/.test(t)), ['50', '40', '13', '12', '11']); assert.ok(sign.drawn.some(d => d.text === 'TOP CLIMBS'));
-  sign.hooks.fire('DrawWorld', toTable({ id: 'shop', distance: 5, Shop: { open: true } }));
+  const h = g.players.at(-1).client.frame(); // someone in the lobby sees the list on screen
+  assert.deepEqual([h.s1, h.s2, h.s3, h.s4, h.s5], ['50', '40', '13', '12', '11']); assert.match(h.n1, /^1   /);
+  g.players.at(-1).client.screen['menu.close'](); assert.equal(g.players.at(-1).client.menu, null);
 });
 
 test('every height draws within 64 calls, and zones are announced', () => {
@@ -298,7 +293,6 @@ test('every height draws within 64 calls, and zones are announced', () => {
   g.press(p, b.key(false)); g.step(2 * HZ);
   const falling = +p.view.count; assert.ok(falling > 0 && falling < 1100, 'count runs down while falling');
   g.step(3 * HZ); assert.equal(p.view.count, '0');
-  console.log(`busiest frame: ${p.client.maxOps} draw calls`);
 });
 
 test('the camera and panels belong to one climber per pad', () => {
@@ -325,7 +319,7 @@ test('package and client stay inside the documented limits', () => {
   const c = new Client(() => {});
   assert.ok(c.tokens <= 8192 - 512, `${c.tokens} tokens, keep some slack`);
   assert.ok(bytes(CLIENT.map(read).join('')) <= 32768, `${bytes(CLIENT.map(read).join(''))} bytes`);
-  const disk = ['models', 'audio', 'scripts/server', 'scripts/client', 'scripts/shared'].flatMap(d => readdirSync(new URL(d, root)).map(f => `${d}/${f}`)).concat('hud.json');
+  const disk = ['models', 'audio', 'scripts/server', 'scripts/client', 'scripts/shared'].flatMap(d => readdirSync(new URL(d, root)).map(f => `${d}/${f}`)).concat(readdirSync(new URL('ui', root)).map(f => `ui/${f}`));
   assert.deepEqual([...world.files].sort(), disk.sort());
   for (const f of world.files) assert.ok(bytes(read(f)) <= 65536);
   for (const f of world.files.filter(f => f.startsWith('models/'))) for (const p of json(f)) {
@@ -348,7 +342,7 @@ test('an elevator plays the stairs up to a floor the climber has reached and pai
   const g = new Game(), p = g.join('Ada', { money: 250, best: 600 });
   g.step(3); g.press(p, '3', 'pad1'); g.step(3); assert.equal(p.view.phase, 'idle'); assert.match(p.notice, /750/);
   p.client.view.set('target', toTable({ id: 'pad1', distance: 1, Pad: {} }));
-  assert.deepEqual(p.client.frame().filter(t => /Elevator/.test(t)), ['[1]   Elevator to 250   100 coins', '[2]   Elevator to 500   200 coins']);
+  { const h = p.client.frame(); assert.equal(h.pad, true); assert.deepEqual([h.lift1, h.lift2, h.lift3, h.lift4].filter(Boolean), ['[1]   Elevator to 250   100 coins', '[2]   Elevator to 500   200 coins']); }
   g.press(p, '2', 'pad1'); g.step(3); assert.equal(p.store.money, 50); assert.equal(p.view.ride, true);
   g.press(p, 'F'); g.step(HZ); assert.ok(p.view.step > 3 && p.view.step < 60, `slow start, ${p.view.step}`);
   let ticks = HZ; while (p.view.ride) { g.step(); ticks++; assert.ok(ticks < 20 * HZ); }
@@ -357,7 +351,7 @@ test('an elevator plays the stairs up to a floor the climber has reached and pai
   const goat = p.client.models.find(m => m.model === 'goat'); assert.ok(Math.abs(goat.y - (1.66 + 500 * 1.1)) < 0.01);
   assert.equal(p.store.money, 50, 'nothing is collected on the ride');
   assert.ok(p.client.sounds.filter(c => c === 'jump').length > 10 && p.client.bursts > 10, 'the ride shows the jump effects');
-  assert.ok(p.client.drawn.some(d => d.kind === 'rect' && d.box[2] === 300), 'the stamina bar is still full');
+  assert.equal(p.client.frame().share, 1, 'the stamina bar is still full');
   const b = bot(p); g.press(p, b.key(true)); g.step(3); assert.equal(p.view.step, 501);
   g.step(10 * HZ); assert.equal(p.view.step, 0, 'stamina ran out after the jump');
   const poor = g.join('Bo', { money: 99, best: 300 }); g.step(3); g.press(poor, '1', 'pad2'); g.step(3); assert.equal(poor.view.phase, 'idle'); assert.match(poor.notice, /100 coins/);
@@ -399,7 +393,7 @@ test('a halo costs gems and forgives about one mistake in four', () => {
     g.press(p, b.key(false)); g.step(30);
     if (p.view.phase === 'fall') { fell++; g.step(5 * HZ); continue; }
     spared++; g.step(40); assert.equal(p.view.step, at); assert.equal(p.view.run, serial); assert.equal(p.client.sounds.at(-1), 'save');
-    assert.ok(p.client.frame().includes('Second chance!')); g.step(10 * HZ); assert.equal(p.view.phase, 'climb', 'stamina waits after a rescue');
+    assert.ok(p.client.frame().bless < 1, 'the second chance banner plays'); g.step(10 * HZ); assert.equal(p.view.phase, 'climb', 'stamina waits after a rescue');
   }
   assert.ok(spared >= 5 && spared <= 30, `${spared} rescues in 60 mistakes`);
   const none = new Game(), q = none.mount(none.join('Bo')), nb = bot(q); none.press(q, nb.key(true)); none.step(40); none.press(q, nb.key(false)); none.step(30); assert.equal(q.view.phase, 'fall', 'no halo, no rescue');
@@ -412,4 +406,13 @@ test('a held or bouncing key jumps once, and a run starts facing its first step'
   const key = b.key(true); for (let i = 0; i < 5; i++) { p.client.hooks.fire('Input', key, true); g.step(2); }
   g.step(10); assert.equal(p.view.step, 1, 'repeats while held do nothing'); assert.equal(p.view.phase, 'climb');
   p.client.hooks.fire('Input', key, false); g.press(p, b.key(true)); g.step(10); assert.equal(p.view.step, 2);
+});
+
+test('the screen only uses events its manifest declares', () => {
+  const js = read('ui/main.js');
+  for (const [, name] of js.matchAll(/ui\.receive\("([^"]+)"/g)) assert.ok(MANIFEST.toScreen.includes(name), name);
+  for (const [, name] of js.matchAll(/ui\.send\("([^"]+)"/g)) assert.ok(MANIFEST.fromScreen.includes(name), name);
+  for (const [, id] of js.matchAll(/(?:\$|text|replay)\("([a-z0-9]+)"[,)]/g)) assert.ok(read('ui/index.html').includes(`id="${id}"`), `no element ${id}`);
+  for (const f of ['manifest.json', MANIFEST.screen, 'style.css', 'main.js']) assert.ok(world.files.includes(`ui/${f}`));
+  assert.ok(!/style=|onclick=|<script>|https?:/.test(read('ui/index.html')), 'no inline styles, handlers, scripts or outside addresses');
 });
