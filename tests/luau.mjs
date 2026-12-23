@@ -206,5 +206,5 @@ export const pairs = t => [...t.map];
 export const ipairs = t => Array.from({ length: t.length }, (_, i) => [i + 1, t.get(i + 1)]);
 export const math = {
   min: Math.min, max: Math.max, floor: Math.floor, ceil: Math.ceil, abs: Math.abs,
-  clamp: (v, a, b) => Math.min(Math.max(v, a), b), sin: Math.sin, cos: Math.cos,
+  clamp: (v, a, b) => Math.min(Math.max(v, a), b), sin: Math.sin, cos: Math.cos, pi: Math.PI,
 };

@@ -344,53 +344,58 @@ hook.Add("Render", "Stairs.scene", function(dt)
 end)
 
 -- The screen. Widgets are made once here and updated in Present.
-local ink = "#10142bed"
 local white = "#f1f3f5"
 local gold = "#ffe14a"
 local purple = "#d38cff"
 local grey = "#a9b2bd"
+local edge = "#8fa8ff40"
+local dark = "#0a0d1ee0"
+local glass = {kind = "linear", angle = math.pi, stops = {{color = "#252d5ce8"}, {color = "#10142bf0"}}}
 local root = ui.node(ui.hud(), {width = ui.percent(100), height = ui.percent(100)})
+-- A mistake glows red around the edges of the screen and fades.
+local jolt = ui.node(root, {positionType = "absolute", top = ui.px(0), left = ui.px(0), width = ui.percent(100), height = ui.percent(100), innerShadow = true, innerShadowColor = "#ff3b30c0", innerShadowBlur = ui.px(140), innerShadowSpread = ui.px(20), opacity = 0, transition = 0.2, easing = "easeOut"})
 
-local stats = ui.node(root, {positionType = "absolute", top = ui.px(16), left = ui.px(16), flexDirection = "column", padding = ui.px(12), gap = ui.px(6), backgroundColor = ink, borderRadius = ui.px(6)})
+local stats = ui.node(root, {positionType = "absolute", top = ui.px(16), left = ui.px(16), flexDirection = "column", paddingX = ui.px(16), paddingY = ui.px(12), gap = ui.px(6), backgroundGradient = glass, borderWidth = ui.px(1), borderColor = edge, borderRadius = ui.px(12), boxShadow = true, boxShadowColor = "#00000060", boxShadowY = ui.px(4), boxShadowBlur = ui.px(14)})
 local purse = ui.node(stats, {gap = ui.px(24)})
-local coinsText = ui.text(purse, {fontSize = 22, color = gold})
-local gemsText = ui.text(purse, {fontSize = 22, color = purple})
-local bestText = ui.text(purse, {fontSize = 22, color = white})
-local staminaText = ui.text(stats, {fontSize = 12, color = grey})
-local recordText = ui.text(stats, {fontSize = 12, color = "#7be36b"})
+local coinsText = ui.text(purse, {fontSize = 20, fontWeight = 800, color = gold})
+local gemsText = ui.text(purse, {fontSize = 20, fontWeight = 800, color = purple})
+local bestText = ui.text(purse, {fontSize = 20, fontWeight = 800, color = white})
+local staminaText = ui.text(stats, {fontSize = 13, color = grey})
+local recordText = ui.text(stats, {fontSize = 13, color = "#7be36b"})
 
-local board = ui.node(root, {positionType = "absolute", top = ui.px(16), right = ui.px(16), width = ui.px(280), flexDirection = "column", padding = ui.px(10), gap = ui.px(3), backgroundColor = ink, borderRadius = ui.px(6)})
-ui.text(board, {text = "TOP CLIMBS", fontSize = 14, color = gold})
+local board = ui.node(root, {positionType = "absolute", top = ui.px(16), right = ui.px(16), width = ui.px(290), flexDirection = "column", padding = ui.px(12), gap = ui.px(4), backgroundGradient = glass, borderWidth = ui.px(1), borderColor = edge, borderRadius = ui.px(12), boxShadow = true, boxShadowColor = "#00000060", boxShadowY = ui.px(4), boxShadowBlur = ui.px(14)})
+ui.text(board, {text = "TOP CLIMBS", fontSize = 15, fontWeight = 800, color = gold})
 local none = ui.text(board, {text = "No climbs yet. Be the first!", fontSize = 14, color = white})
-local row1 = ui.node(board, {justifyContent = "spaceBetween"})
-local n1 = ui.text(row1, {fontSize = 14, color = gold})
-local s1 = ui.text(row1, {fontSize = 14, color = gold})
-local row2 = ui.node(board, {justifyContent = "spaceBetween"})
-local n2 = ui.text(row2, {fontSize = 14, color = white})
-local s2 = ui.text(row2, {fontSize = 14, color = white})
-local row3 = ui.node(board, {justifyContent = "spaceBetween"})
-local n3 = ui.text(row3, {fontSize = 14, color = white})
-local s3 = ui.text(row3, {fontSize = 14, color = white})
-local row4 = ui.node(board, {justifyContent = "spaceBetween"})
-local n4 = ui.text(row4, {fontSize = 14, color = white})
-local s4 = ui.text(row4, {fontSize = 14, color = white})
-local row5 = ui.node(board, {justifyContent = "spaceBetween"})
-local n5 = ui.text(row5, {fontSize = 14, color = white})
-local s5 = ui.text(row5, {fontSize = 14, color = white})
+local row1 = ui.node(board, {justifyContent = "spaceBetween", paddingX = ui.px(8), paddingY = ui.px(4), borderRadius = ui.px(6), backgroundColor = "#ffe14a24"})
+local n1 = ui.text(row1, {width = ui.px(180), textOverflow = "ellipsis", fontSize = 14, color = gold})
+local s1 = ui.text(row1, {fontSize = 14, fontWeight = 800, color = gold})
+local row2 = ui.node(board, {justifyContent = "spaceBetween", paddingX = ui.px(8), paddingY = ui.px(4), borderRadius = ui.px(6), backgroundColor = "#ffffff0a"})
+local n2 = ui.text(row2, {width = ui.px(180), textOverflow = "ellipsis", fontSize = 14, color = white})
+local s2 = ui.text(row2, {fontSize = 14, fontWeight = 800, color = white})
+local row3 = ui.node(board, {justifyContent = "spaceBetween", paddingX = ui.px(8), paddingY = ui.px(4), borderRadius = ui.px(6), backgroundColor = "#ffffff0a"})
+local n3 = ui.text(row3, {width = ui.px(180), textOverflow = "ellipsis", fontSize = 14, color = white})
+local s3 = ui.text(row3, {fontSize = 14, fontWeight = 800, color = white})
+local row4 = ui.node(board, {justifyContent = "spaceBetween", paddingX = ui.px(8), paddingY = ui.px(4), borderRadius = ui.px(6), backgroundColor = "#ffffff0a"})
+local n4 = ui.text(row4, {width = ui.px(180), textOverflow = "ellipsis", fontSize = 14, color = white})
+local s4 = ui.text(row4, {fontSize = 14, fontWeight = 800, color = white})
+local row5 = ui.node(board, {justifyContent = "spaceBetween", paddingX = ui.px(8), paddingY = ui.px(4), borderRadius = ui.px(6), backgroundColor = "#ffffff0a"})
+local n5 = ui.text(row5, {width = ui.px(180), textOverflow = "ellipsis", fontSize = 14, color = white})
+local s5 = ui.text(row5, {fontSize = 14, fontWeight = 800, color = white})
 
-local climb = ui.node(root, {positionType = "absolute", top = ui.px(12), left = ui.percent(50), translateX = ui.percent(-50), flexDirection = "column", alignItems = "center", gap = ui.px(6)})
-local countText = ui.text(climb, {fontSize = 58, color = white})
-local bar = ui.meter(climb, {width = ui.px(300), height = ui.px(10), value = 1, maximum = 1, color = "#8df06a", backgroundColor = "#14102cb0"})
-local gain = ui.text(root, {positionType = "absolute", left = ui.percent(50), translateX = ui.percent(-50), top = ui.percent(62), fontSize = 34, color = gold})
-local banner = ui.text(root, {positionType = "absolute", left = ui.percent(50), translateX = ui.percent(-50), top = ui.percent(28), fontSize = 34, color = "#ffe680"})
-local hint = ui.text(root, {positionType = "absolute", left = ui.percent(50), translateX = ui.percent(-50), bottom = ui.px(16), fontSize = 16, padding = ui.px(10), color = white, backgroundColor = ink})
-local prompt = ui.node(root, {positionType = "absolute", left = ui.percent(50), translateX = ui.percent(-50), top = ui.percent(54), flexDirection = "column", padding = ui.px(12), gap = ui.px(6), backgroundColor = ink, borderRadius = ui.px(6)})
-local action = ui.text(prompt, {fontSize = 15, color = white})
+-- The step count sits inside a ring of stamina. The ring has no transition: a
+-- jump refills it at once and it must never show more time than is left.
+local climb = ui.node(root, {positionType = "absolute", top = ui.px(12), left = ui.percent(50), translateX = ui.percent(-50), width = ui.px(140), height = ui.px(140), justifyContent = "center", alignItems = "center", backgroundGradient = glass, borderRadius = ui.px(70), boxShadow = true, boxShadowColor = "#00000060", boxShadowY = ui.px(4), boxShadowBlur = ui.px(14)})
+local bar = ui.meter(climb, {positionType = "absolute", top = ui.px(0), left = ui.px(0), width = ui.px(140), height = ui.px(140), direction = "clockwise", strokeWidth = ui.px(10), value = 1, maximum = 1, color = "#8df06a", trackColor = "#ffffff1f"})
+local countText = ui.text(climb, {fontSize = 44, fontWeight = 800, color = white, textShadow = true, textShadowColor = "#000000a0", textShadowY = ui.px(2), transition = 0.1, easing = "easeOut"})
+local gain = ui.text(root, {positionType = "absolute", left = ui.percent(50), translateX = ui.percent(-50), top = ui.percent(62), fontSize = 34, fontWeight = 800, color = gold, textShadow = true, textShadowColor = "#000000c0", textShadowX = ui.px(2), textShadowY = ui.px(2)})
+local banner = ui.text(root, {positionType = "absolute", left = ui.percent(50), translateX = ui.percent(-50), top = ui.percent(28), fontSize = 46, fontWeight = 800, color = "#ffe680", textShadow = true, textShadowColor = "#000000c0", textShadowX = ui.px(2), textShadowY = ui.px(3)})
+local hint = ui.text(root, {positionType = "absolute", left = ui.percent(50), translateX = ui.percent(-50), bottom = ui.px(16), fontSize = 16, paddingX = ui.px(18), paddingY = ui.px(10), color = white, backgroundColor = dark, borderWidth = ui.px(1), borderColor = edge, borderRadius = ui.px(12)})
+local prompt = ui.node(root, {positionType = "absolute", left = ui.percent(50), translateX = ui.percent(-50), top = ui.percent(54), flexDirection = "column", paddingX = ui.px(18), paddingY = ui.px(12), gap = ui.px(6), backgroundGradient = glass, borderWidth = ui.px(1), borderColor = edge, borderRadius = ui.px(12)})
+local action = ui.text(prompt, {fontSize = 17, fontWeight = 700, color = white})
 local lift1 = ui.text(prompt, {fontSize = 13, color = gold})
 local lift2 = ui.text(prompt, {fontSize = 13, color = gold})
 local lift3 = ui.text(prompt, {fontSize = 13, color = gold})
 local lift4 = ui.text(prompt, {fontSize = 13, color = gold})
-local jolt = ui.node(root, {positionType = "absolute", top = ui.px(0), left = ui.px(0), width = ui.percent(100), height = ui.percent(100), backgroundColor = "#ff3b3030"})
 
 hook.Add("Present", "Stairs.hud", function()
     local game = view.data
@@ -431,14 +436,19 @@ hook.Add("Present", "Stairs.hud", function()
 
     board.visible = lobby and game.nCoins ~= nil
     none.visible = game.n1 == nil
+    row1.visible = game.n1 ~= nil
     n1.text = game.n1 or ""
     s1.text = game.s1 or ""
+    row2.visible = game.n2 ~= nil
     n2.text = game.n2 or ""
     s2.text = game.s2 or ""
+    row3.visible = game.n3 ~= nil
     n3.text = game.n3 or ""
     s3.text = game.s3 or ""
+    row4.visible = game.n4 ~= nil
     n4.text = game.n4 or ""
     s4.text = game.s4 or ""
+    row5.visible = game.n5 ~= nil
     n5.text = game.n5 or ""
     s5.text = game.s5 or ""
 
@@ -446,6 +456,7 @@ hook.Add("Present", "Stairs.hud", function()
     countText.text = game.count or ""
     bar.value = share
     bar.color = share < 0.35 and "#ff5a4f" or "#8df06a"
+    countText.scale = flash < 0.25 and 1.2 or 1 -- each jump bumps the number
     -- The pick-up total drifts up and goes; sparkle runs 0 to 1 in under a second.
     gain.visible = climbing and sparkle < 1 and not failed
     gain.text = (gemmed and game.gems or game.gain) or ""
@@ -456,7 +467,7 @@ hook.Add("Present", "Stairs.hud", function()
     banner.color = drop > 0 and "#ff8a80" or "#ffe680"
     hint.visible = hintText ~= ""
     hint.text = hintText
-    jolt.visible = climbing and failed and drop == 0
+    jolt.opacity = climbing and failed and drop == 0 and 1 or 0
 
     prompt.visible = promptText ~= ""
     action.text = promptText

@@ -185,7 +185,7 @@ test('a wrong key hangs, falls, then starts a new staircase within four seconds'
   g.step(10);
   const serial = p.view.run;
   g.press(p, b.key(false));
-  p.client.frame(); assert.ok(p.client.seen('node').some(w => w.get('backgroundColor') === '#ff3b3030'), 'failure shows at once'); assert.equal(p.client.sounds.at(-1), 'fail'); assert.equal(p.client.fx.shake, 1);
+  p.client.frame(); assert.ok(p.client.seen('node').some(w => w.get('innerShadow') && w.get('opacity') === 1), 'failure shows at once'); assert.equal(p.client.sounds.at(-1), 'fail'); assert.equal(p.client.fx.shake, 1);
   g.step(10); assert.equal(p.view.phase, 'fall');
   g.press(p, 'F'); g.step(5); assert.equal(p.view.step, 100, 'keys do nothing while falling');
   g.step(4 * HZ);
